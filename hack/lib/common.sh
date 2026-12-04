@@ -47,11 +47,10 @@ YAMLLINT_VERSION="1.38.0"
 # renovate: datasource=github-releases depName=k3s-io/k3s
 K3S_VERSION="v1.37.2+k3s1"
 
-# renovate: datasource=github-releases depName=kubernetes-sigs/gateway-api
-GATEWAY_API_CRD_VERSION="v1.7.0"
-
-# renovate: datasource=github-releases depName=kubernetes/kubernetes
-K8S_TARGET_VERSION="1.37.2"
+# Kubernetes version manifests are validated against: the one K3s ships
+# (v1.2.3+k3s1 -> 1.2.3), so it can never drift from the K3s pin above
+K8S_TARGET_VERSION="${K3S_VERSION#v}"
+K8S_TARGET_VERSION="${K8S_TARGET_VERSION%%+*}"
 
 # Colors for terminal output
 COLOR_INFO="\033[36m"

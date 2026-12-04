@@ -4,9 +4,7 @@
 # Purpose: Validating and mutating admission webhook for cert-manager resources
 ###############################################
 
-# renovate: datasource=docker depName=quay.io/jetstack/cert-manager-webhook
 ARG CERT_MANAGER_VERSION=v1.21.3
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
 FROM quay.io/jetstack/cert-manager-webhook:${CERT_MANAGER_VERSION} AS webhook-bin

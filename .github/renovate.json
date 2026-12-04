@@ -1,8 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "onboarding": false,
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "customManagers:dockerfileVersions"
   ],
   "ignorePaths": [
     "**/node_modules/**",
@@ -38,52 +38,13 @@
   "customManagers": [
     {
       "customType": "regex",
-      "fileMatch": [
-        "^hack/lib/common\\.sh$",
-        "^bootstrap/setup-host\\.sh$",
-        "^test/e2e/test-workload\\.sh$",
-        "^test/e2e/test-security\\.sh$",
-        "^platform/components/upgrade/run-upgrade\\.sh$"
+      "description": "A '# renovate: datasource=<datasource> depName=<name>' comment pins the quoted version (or image:tag) on the next line. Only needed where Renovate cannot find the version on its own.",
+      "managerFilePatterns": [
+        "/^(hack|bootstrap|os|test)/.+\\.sh$/",
+        "/^platform/components/[^/]+/(Chart\\.yaml|[^/]+\\.sh|templates/[^/]+\\.yaml)$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?\\n[A-Z0-9_]+_VERSION=\"(?<currentValue>[^\"]+?)\""
-      ]
-    },
-    {
-      "customType": "regex",
-      "fileMatch": [
-        "^platform/components/[^/]+/Dockerfile(\\..+)?$",
-        "^test/conformance/Dockerfile$"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?\\nARG [A-Z0-9_]+_VERSION=(?<currentValue>[^\\s]+)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "fileMatch": [
-        "^platform/components/upgrade/templates/os-plan\\.yaml$"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?\\n\\s*(?:version|value):\\s*\"(?<currentValue>[^\"]+?)\""
-      ]
-    },
-    {
-      "customType": "regex",
-      "fileMatch": [
-        "^platform/components/[^/]+/Chart\\.yaml$"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?\\nappVersion:\\s*\"(?<currentValue>[^\"]+?)\""
-      ]
-    },
-    {
-      "customType": "regex",
-      "fileMatch": [
-        "^platform/components/system-upgrade-controller/templates/configmap\\.yaml$"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?\\n\\s*SYSTEM_UPGRADE_JOB_KUBECTL_IMAGE:\\s*\"[^:\"]+:(?<currentValue>[^\"]+?)\""
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n[^\\n\"]*\"(?:[^\":\\s]+:)?(?<currentValue>[^\"\\s]+)\""
       ]
     }
   ]

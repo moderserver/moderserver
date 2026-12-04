@@ -4,25 +4,15 @@
 # Validation suite for platform components and applications
 ###############################################
 
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
-# renovate: datasource=docker depName=aquasec/trivy
 ARG TRIVY_VERSION=0.76.2
-# renovate: datasource=docker depName=hadolint/hadolint
 ARG HADOLINT_VERSION=v2.15.1
-# renovate: datasource=docker depName=ghcr.io/yannh/kubeconform
 ARG KUBECONFORM_VERSION=v0.8.0
-# renovate: datasource=docker depName=stackrox/kube-linter
 ARG KUBE_LINTER_VERSION=v0.8.3
-# renovate: datasource=github-releases depName=FairwindsOps/polaris
 ARG POLARIS_VERSION=v10.2.6
-# renovate: datasource=docker depName=ghcr.io/gitleaks/gitleaks
 ARG GITLEAKS_VERSION=v8.30.1
-# renovate: datasource=docker depName=koalaman/shellcheck
 ARG SHELLCHECK_VERSION=v0.11.0
-# renovate: datasource=docker depName=derailed/popeye
 ARG POPEYE_VERSION=v0.22.1
-# renovate: datasource=docker depName=quay.io/kubescape/kubescape-cli
 ARG KUBESCAPE_VERSION=v4.0.20
 
 FROM aquasec/trivy:${TRIVY_VERSION} AS trivy-bin

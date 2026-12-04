@@ -6,9 +6,7 @@
 
 # renovate: datasource=github-releases depName=nginx/nginx-gateway-fabric
 ARG NGF_VERSION=v2.8.1
-# renovate: datasource=docker depName=golang
 ARG GOLANG_VERSION=1.27.4-alpine
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
 FROM golang:${GOLANG_VERSION} AS build-base

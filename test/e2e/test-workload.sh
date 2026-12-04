@@ -15,6 +15,10 @@
 
 set -euo pipefail
 
+# The test image is the one build-components.sh pre-loads on the node
+# (alpine:${ALPINE_VERSION}), pinned once in hack/lib/common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
+
 KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 export KUBECONFIG
 
@@ -31,9 +35,7 @@ done
 TEST_POD="e2e-dns-check"
 kubectl delete pod "${TEST_POD}" --ignore-not-found=true >/dev/null 2>&1
 
-# renovate: datasource=docker depName=alpine
-TEST_ALPINE_VERSION="3.24.4"
-TEST_IMAGE="alpine:${TEST_ALPINE_VERSION}"
+TEST_IMAGE="alpine:${ALPINE_VERSION}"
 
 kubectl run "${TEST_POD}" \
   --image="${TEST_IMAGE}" \

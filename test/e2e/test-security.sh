@@ -15,7 +15,12 @@
 
 set -euo pipefail
 
+# The test image is the one build-components.sh pre-loads on the node
+# (alpine:${ALPINE_VERSION}), pinned once in hack/lib/common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
+
 KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+TEST_IMAGE="alpine:${ALPINE_VERSION}"
 export KUBECONFIG
 
 echo "--> [E2E] Verifying cluster and node security configurations..."
@@ -57,7 +62,7 @@ echo "    [PASS] Default service account permissions properly restricted."
 
 # 4. Verify namespaces without Pod Security labels still enforce the baseline profile
 echo "    Checking cluster-wide Pod Security defaults..."
-if kubectl run e2e-privileged-test --image=alpine --restart=Never --privileged -- true >/dev/null 2>&1; then
+if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --privileged -- true >/dev/null 2>&1; then
   kubectl delete pod e2e-privileged-test --ignore-not-found=true >/dev/null 2>&1
   echo "FAIL: A privileged pod was admitted in a namespace without Pod Security labels." >&2
   exit 1
@@ -81,15 +86,12 @@ echo "    [PASS] Argo CD credentials are unique to this install."
 # 6. Verify network isolation: an arbitrary pod cannot reach platform internals
 echo "    Checking network isolation of platform services..."
 NP_POD="e2e-netpol-check"
-# renovate: datasource=docker depName=alpine
-NP_ALPINE_VERSION="3.24.4"
-NP_IMAGE="alpine:${NP_ALPINE_VERSION}"
 NP_SCRIPT='for t in argocd-redis.argocd:6379 argocd-server.argocd:80 argocd-repo-server.argocd:8081 moderserver-gateway-nginx.nginx-gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
 kubectl delete pod "${NP_POD}" --ignore-not-found=true >/dev/null 2>&1
 kubectl run "${NP_POD}" \
-  --image="${NP_IMAGE}" \
+  --image="${TEST_IMAGE}" \
   --restart=Never \
-  --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"check","image":"'"${NP_IMAGE}"'","command":["sh","-c",'"$(printf '%s' "${NP_SCRIPT}" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"'],"securityContext":{"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
+  --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"check","image":"'"${TEST_IMAGE}"'","command":["sh","-c",'"$(printf '%s' "${NP_SCRIPT}" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"'],"securityContext":{"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
   >/dev/null
 if ! kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/"${NP_POD}" --timeout=120s >/dev/null; then
   echo "FAIL: Network isolation probe pod did not complete." >&2

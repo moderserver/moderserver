@@ -4,7 +4,6 @@
 # Purpose: NGINX and NGINX Agent pods provisioned by the control plane for each Gateway
 ###############################################
 
-# renovate: datasource=docker depName=ghcr.io/nginx/nginx-gateway-fabric/nginx
 ARG NGF_NGINX_VERSION=2.8.1
 
 FROM ghcr.io/nginx/nginx-gateway-fabric/nginx:${NGF_NGINX_VERSION}

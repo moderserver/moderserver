@@ -5,7 +5,6 @@
 # Purpose: Executes host chroot package upgrades via system-upgrade-controller
 ###############################################
 
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 FROM alpine:${ALPINE_VERSION}
 

@@ -4,7 +4,6 @@
 # Purpose: Minimal in-memory cache for Argo CD repo-server and API server
 ###############################################
 
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
 FROM alpine:${ALPINE_VERSION}

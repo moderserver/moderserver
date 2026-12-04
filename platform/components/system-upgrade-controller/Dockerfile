@@ -4,9 +4,7 @@
 # Purpose: Manages declarative node upgrades and OS chroot reconciliations
 ###############################################
 
-# renovate: datasource=docker depName=rancher/system-upgrade-controller
 ARG SUC_VERSION=v0.21.0
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
 FROM rancher/system-upgrade-controller:${SUC_VERSION} AS upstream-bin

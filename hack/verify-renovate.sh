@@ -16,15 +16,29 @@
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
-require_tool python3
 
 RENOVATE_CONFIG="${CORE_ROOT}/.github/renovate.json"
 
-if [[ -f "${RENOVATE_CONFIG}" ]]; then
-  log_info "Validating Renovate configuration syntax..."
-  python3 -c "
-import json
-json.load(open('${RENOVATE_CONFIG}'))
-"
-  log_pass "Renovate configuration is valid JSON."
+if [[ ! -f "${RENOVATE_CONFIG}" ]]; then
+  log_error "Renovate configuration not found: ${RENOVATE_CONFIG}"
+  exit 1
 fi
+
+log_info "Validating Renovate configuration with renovate-config-validator (${RENOVATE_VERSION})..."
+
+# --strict: unknown options, invalid values and pending migrations are errors,
+# so a configuration Renovate would only partly apply never passes.
+# --no-global: this is a repository configuration, not a self-hosted global one.
+VALIDATOR_ARGS=(--strict --no-global "${RENOVATE_CONFIG}")
+if command -v renovate-config-validator >/dev/null 2>&1; then
+  renovate-config-validator "${VALIDATOR_ARGS[@]}"
+else
+  # The validator is a command of the Renovate image, not its entrypoint
+  require_tool docker
+  docker run --rm \
+    -v "${CORE_ROOT}:${CORE_ROOT}:ro" \
+    -w "${CORE_ROOT}" \
+    "${RENOVATE_IMAGE}" renovate-config-validator "${VALIDATOR_ARGS[@]}"
+fi
+
+log_pass "Renovate configuration is valid."

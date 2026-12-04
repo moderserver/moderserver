@@ -6,9 +6,7 @@
 #          Deployment selects its component with the command it runs.
 ###############################################
 
-# renovate: datasource=docker depName=quay.io/argoproj/argocd
 ARG ARGOCD_VERSION=v3.6.1
-# renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
 FROM quay.io/argoproj/argocd:${ARGOCD_VERSION} AS argocd-bin
