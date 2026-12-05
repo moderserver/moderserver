@@ -38,4 +38,7 @@ log_info "==> Step 6: Checking for secret leaks with Gitleaks..."
 log_info "==> Step 7: Checking chart image references against built image tags..."
 "${HACK_DIR}/verify-image-tags.sh"
 
+log_info "==> Step 8: Checking component CRDs against their upstream release..."
+"${HACK_DIR}/verify-crds.sh"
+
 log_pass "All core static verifications passed successfully."

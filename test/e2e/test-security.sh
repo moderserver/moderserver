@@ -112,4 +112,60 @@ if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
 fi
 echo "    [PASS] Platform internals are isolated; only the gateway is reachable."
 
+# The next checks read the node itself: a privileged pod enters the host
+# namespaces, in a namespace that is allowed to (and that is removed afterwards).
+NODE_NAMESPACE="e2e-node"
+on_node() {
+  kubectl exec -n "${NODE_NAMESPACE}" node-shell -- nsenter -t 1 -m -u -n -i -- "$@"
+}
+trap 'kubectl delete namespace "${NODE_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
+kubectl delete namespace "${NODE_NAMESPACE}" --ignore-not-found=true >/dev/null 2>&1
+kubectl create namespace "${NODE_NAMESPACE}" >/dev/null
+kubectl label namespace "${NODE_NAMESPACE}" pod-security.kubernetes.io/enforce=privileged >/dev/null
+kubectl run node-shell -n "${NODE_NAMESPACE}" \
+  --image="${TEST_IMAGE}" \
+  --restart=Never \
+  --overrides='{"spec":{"hostPID":true,"containers":[{"name":"node-shell","image":"'"${TEST_IMAGE}"'","command":["sleep","600"],"securityContext":{"privileged":true}}]}}' \
+  >/dev/null 2>&1
+if ! kubectl wait -n "${NODE_NAMESPACE}" --for=condition=Ready pod/node-shell --timeout=120s >/dev/null; then
+  echo "FAIL: Node shell pod did not start." >&2
+  kubectl describe pod -n "${NODE_NAMESPACE}" node-shell >&2 || true
+  exit 1
+fi
+
+# 7. Verify the kubelet API refuses unauthenticated requests (CIS 4.2.1, 4.2.4)
+echo "    Checking kubelet API access..."
+if on_node nc -z -w 2 127.0.0.1 10255 2>/dev/null; then
+  echo "FAIL: The kubelet read-only port (10255) is open." >&2
+  exit 1
+fi
+KUBELET_ANSWER=$(on_node wget -q -O /dev/null --no-check-certificate https://127.0.0.1:10250/pods 2>&1 || true)
+if ! grep -q "401 Unauthorized" <<< "${KUBELET_ANSWER}"; then
+  echo "FAIL: The kubelet did not reject an unauthenticated request: ${KUBELET_ANSWER:-request accepted}" >&2
+  exit 1
+fi
+echo "    [PASS] Kubelet read-only port is closed and anonymous requests are rejected."
+
+# 8. Verify every kernel parameter of os/sysctl.d is in effect on the node
+echo "    Checking kernel parameters..."
+SYSCTL_EXPECTED=$(grep -vE '^[[:space:]]*(#|$)' "${CORE_ROOT}/os/sysctl.d/99-moderserver.conf" | sed -E 's/[[:space:]]*=[[:space:]]*/ = /')
+SYSCTL_KEYS=$(sed -E 's/ = .*//' <<< "${SYSCTL_EXPECTED}")
+# shellcheck disable=SC2086 # one argument per key
+SYSCTL_ACTUAL=$(on_node sysctl ${SYSCTL_KEYS} 2>&1 || true)
+if [ "${SYSCTL_ACTUAL}" != "${SYSCTL_EXPECTED}" ]; then
+  echo "FAIL: Kernel parameters differ from os/sysctl.d/99-moderserver.conf (expected <, node >):" >&2
+  diff <(echo "${SYSCTL_EXPECTED}") <(echo "${SYSCTL_ACTUAL}") >&2 || true
+  exit 1
+fi
+echo "    [PASS] All $(wc -l <<< "${SYSCTL_EXPECTED}") kernel parameters are in effect."
+
+# 9. Verify Secrets are encrypted at rest (CIS 1.2.27)
+echo "    Checking Secrets encryption at rest..."
+ENCRYPTION_STATUS=$(on_node k3s secrets-encrypt status 2>&1 || true)
+if ! grep -q "Encryption Status: Enabled" <<< "${ENCRYPTION_STATUS}"; then
+  echo "FAIL: Secrets encryption is not enabled: ${ENCRYPTION_STATUS}" >&2
+  exit 1
+fi
+echo "    [PASS] Secrets are encrypted at rest."
+
 echo "--> [PASS] All security assertions passed."

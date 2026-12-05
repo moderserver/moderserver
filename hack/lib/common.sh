@@ -44,6 +44,9 @@ ALPINE_VERSION="3.25.0"
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT_VERSION="1.38.0"
 
+# renovate: datasource=pypi depName=pyyaml
+PYYAML_VERSION="6.0.4"
+
 # renovate: datasource=github-releases depName=k3s-io/k3s
 K3S_VERSION="v1.37.3+k3s1"
 

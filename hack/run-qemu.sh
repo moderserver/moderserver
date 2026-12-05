@@ -519,13 +519,21 @@ wait_for_platform() {
     exit 1
   fi
 
-  # 4. Ensure all platform pods have reached Ready state
-  log_info "Ensuring all platform pods have reached Ready state..."
-  if ! "${kubectl[@]}" wait --for=condition=Ready pods --field-selector=status.phase!=Succeeded --all-namespaces --timeout=180s; then
-    log_error "Not all platform pods reached Ready state within timeout. Pod status:"
-    "${kubectl[@]}" get pods -A -o wide >&2 || true
-    exit 1
-  fi
+  # 4. Ensure every workload has finished rolling out. Waiting on the workloads
+  # and not on a list of pods matters: a pod replaced by a rollout in the
+  # meantime (on some runs the gateway data plane is rolled a second time) is
+  # deleted, and a wait on it could only time out.
+  log_info "Ensuring all platform workloads have finished rolling out..."
+  local workloads namespace workload
+  workloads=$("${kubectl[@]}" get deployments,statefulsets,daemonsets --all-namespaces \
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.kind}{"/"}{.metadata.name}{"\n"}{end}')
+  while read -r namespace workload; do
+    if ! "${kubectl[@]}" rollout status -n "${namespace}" "${workload}" --timeout=180s; then
+      log_error "${workload} in ${namespace} did not finish rolling out within timeout. Pod status:"
+      "${kubectl[@]}" get pods -A -o wide >&2 || true
+      exit 1
+    fi
+  done <<< "${workloads}"
   log_pass "All platform components and pods are verified ready!"
 }
 
