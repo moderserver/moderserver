@@ -489,7 +489,7 @@ wait_for_platform() {
       -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}' 2>/dev/null || true)
     pending=$(echo "${states}" | grep -v -e '=Synced/Healthy$' -e '^$' | tr '\n' ' ' || true)
     # The root Application creates the others once it is synced
-    if echo "${states}" | grep -q '^root=Synced/Healthy$' && [[ "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
+    if grep -q '^root=Synced/Healthy$' <<< "${states}" && [[ "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
       log_pass "All platform applications are synced and healthy in Argo CD: $(echo "${states}" | cut -d= -f1 | tr '\n' ' ')"
       break
     fi

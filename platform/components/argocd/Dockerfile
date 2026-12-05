@@ -6,8 +6,8 @@
 #          Deployment selects its component with the command it runs.
 ###############################################
 
-ARG ARGOCD_VERSION=v3.6.1
-ARG ALPINE_VERSION=3.24.4
+ARG ARGOCD_VERSION=v3.6.4
+ARG ALPINE_VERSION=3.25.0
 
 FROM quay.io/argoproj/argocd:${ARGOCD_VERSION} AS argocd-bin
 FROM alpine:${ALPINE_VERSION}

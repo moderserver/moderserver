@@ -1,4 +1,4 @@
-.PHONY: all help verify-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e setup-host
+.PHONY: all help verify-all update-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e setup-host
 
 all: verify-all
 
@@ -13,6 +13,9 @@ help: ## Show this help message
 
 verify-all: ## Run all static verifications (boilerplate, shellcheck, actionlint, yamllint, renovate, gitleaks, image tags)
 	./hack/verify-all.sh
+
+update-all: ## Update pinned versions (Renovate) and component CRDs in the working tree
+	./hack/update-all.sh
 
 build-all: build-components build-image build-conformance ## Build all platform components, OS image ISO, and conformance container
 

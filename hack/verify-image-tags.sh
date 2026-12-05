@@ -34,11 +34,11 @@ for comp in "${CORE_ROOT}/platform/components"/*; do
   build_chart_dependencies "${comp}"
   rendered=$(helm template verify "${comp}")
   for name in "${names[@]}"; do
-    if echo "${rendered}" | grep -q -F "${REGISTRY}/${name}:${tag}"; then
+    if grep -q -F "${REGISTRY}/${name}:${tag}" <<< "${rendered}"; then
       continue
     fi
     # Split form used by resources that take repository and tag separately
-    if echo "${rendered}" | grep -q -F "repository: \"${REGISTRY}/${name}\"" && echo "${rendered}" | grep -q -F "tag: \"${tag}\""; then
+    if grep -q -F "repository: \"${REGISTRY}/${name}\"" <<< "${rendered}" && grep -q -F "tag: \"${tag}\"" <<< "${rendered}"; then
       continue
     fi
     log_error "$(basename "${comp}"): chart does not reference ${REGISTRY}/${name}:${tag}"

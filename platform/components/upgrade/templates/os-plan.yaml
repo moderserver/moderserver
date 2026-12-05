@@ -16,10 +16,10 @@ spec:
   # Cordon only: on a single-node server a drain has nowhere to move workloads to.
   cordon: true
   # renovate: datasource=docker depName=alpine
-  version: "3.24.4"
+  version: "3.25.0"
   upgrade:
     image: {{ include "common.images.ref" (dict "ctx" . "name" "upgrade") | quote }}
     envs:
       - name: TARGET_OS_VERSION
         # renovate: datasource=docker depName=alpine
-        value: "3.24.4"
+        value: "3.25.0"

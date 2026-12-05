@@ -81,8 +81,8 @@ OVERLAY="${WORK_DIR}/ovl"
 mkdir -p "${PAYLOAD}/bootstrap" "${PAYLOAD}/os" "${PAYLOAD}/apks/${ARCH}" "${OVERLAY}"
 
 echo "--> Assembling host bootstrap payload..."
-cp -r "${CORE_ROOT}/bootstrap"/. "${PAYLOAD}/bootstrap/"
-cp -r "${CORE_ROOT}/os/sysctl.d" "${PAYLOAD}/os/"
+cp -R "${CORE_ROOT}/bootstrap"/. "${PAYLOAD}/bootstrap/"
+cp -R "${CORE_ROOT}/os/sysctl.d" "${PAYLOAD}/os/"
 cp "${K3S_BIN}" "${PAYLOAD}/bootstrap/k3s"
 chmod 755 "${PAYLOAD}/bootstrap/k3s"
 
@@ -115,7 +115,7 @@ openssl rsa -in "${WORK_DIR}/${KEY_NAME}.rsa" -pubout -out "${WORK_DIR}/${KEY_NA
 )
 
 echo "--> Packaging installer overlay..."
-cp -r "${CORE_ROOT}/os/overlay"/. "${OVERLAY}/"
+cp -R "${CORE_ROOT}/os/overlay"/. "${OVERLAY}/"
 mkdir -p "${OVERLAY}/etc/apk/keys" "${OVERLAY}/etc/runlevels/default"
 cp "${WORK_DIR}/${KEY_NAME}.rsa.pub" "${OVERLAY}/etc/apk/keys/"
 ln -s /etc/init.d/local "${OVERLAY}/etc/runlevels/default/local"

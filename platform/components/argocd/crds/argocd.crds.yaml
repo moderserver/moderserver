@@ -5,7 +5,6 @@ metadata:
     app.kubernetes.io/name: applications.argoproj.io
     app.kubernetes.io/part-of: argocd
   name: applications.argoproj.io
-  annotations: {}
 spec:
   group: argoproj.io
   names:
@@ -7721,7 +7720,6 @@ metadata:
     app.kubernetes.io/name: applicationsets.argoproj.io
     app.kubernetes.io/part-of: argocd
   name: applicationsets.argoproj.io
-  annotations: {}
 spec:
   group: argoproj.io
   names:
@@ -33978,7 +33976,6 @@ metadata:
     app.kubernetes.io/name: appprojects.argoproj.io
     app.kubernetes.io/part-of: argocd
   name: appprojects.argoproj.io
-  annotations: {}
 spec:
   group: argoproj.io
   names:

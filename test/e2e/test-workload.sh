@@ -54,7 +54,7 @@ fi
 # Verify DNS resolution in pod logs
 sleep 2
 LOGS=$(kubectl logs "${TEST_POD}")
-if echo "${LOGS}" | grep -q "10.43.0.1"; then
+if grep -q "10.43.0.1" <<< "${LOGS}"; then
   echo "    [PASS] Cluster DNS resolved kubernetes.default to 10.43.0.1"
 else
   echo "FAIL: Unexpected DNS resolution output: ${LOGS}" >&2

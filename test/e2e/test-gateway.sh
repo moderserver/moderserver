@@ -58,7 +58,7 @@ echo "    [PASS] https://${HOST} is served through the gateway on port 443."
 # 3. The certificate is issued by the platform CA
 ISSUER=$(echo | openssl s_client -connect "${GATEWAY_ADDRESS}:${GATEWAY_HTTPS_PORT}" -servername "${HOST}" 2>/dev/null \
   | openssl x509 -noout -issuer 2>/dev/null || true)
-if ! echo "${ISSUER}" | grep -q "ModerServer Root CA"; then
+if ! grep -q "ModerServer Root CA" <<< "${ISSUER}"; then
   echo "FAIL: Gateway certificate is not issued by the ModerServer Root CA (issuer: '${ISSUER}')." >&2
   exit 1
 fi

@@ -20,7 +20,7 @@ set -euo pipefail
 
 HOST_ROOT="${HOST_ROOT:-/host}"
 # renovate: datasource=docker depName=alpine
-DEFAULT_TARGET_OS_VERSION="3.24.4"
+DEFAULT_TARGET_OS_VERSION="3.25.0"
 TARGET_OS_VERSION="${TARGET_OS_VERSION:-${DEFAULT_TARGET_OS_VERSION}}"
 
 echo "==> ModerServer GitOps OS Upgrade Runner"

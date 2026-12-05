@@ -4,7 +4,7 @@
 # Purpose: NGINX and NGINX Agent pods provisioned by the control plane for each Gateway
 ###############################################
 
-ARG NGF_NGINX_VERSION=2.8.1
+ARG NGF_NGINX_VERSION=2.9.1
 
 FROM ghcr.io/nginx/nginx-gateway-fabric/nginx:${NGF_NGINX_VERSION}
 

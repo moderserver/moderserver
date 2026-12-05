@@ -27,7 +27,7 @@
 set -eu
 
 # renovate: datasource=github-releases depName=k3s-io/k3s
-DEFAULT_K3S_VERSION="v1.37.2+k3s1"
+DEFAULT_K3S_VERSION="v1.37.3+k3s1"
 K3S_VERSION="${K3S_VERSION:-${DEFAULT_K3S_VERSION}}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

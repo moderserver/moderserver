@@ -5,15 +5,15 @@
 ###############################################
 
 # renovate: datasource=github-releases depName=nginx/nginx-gateway-fabric
-ARG NGF_VERSION=v2.8.1
+ARG NGF_VERSION=v2.9.1
 ARG GOLANG_VERSION=1.27.4-alpine
-ARG ALPINE_VERSION=3.24.4
+ARG ALPINE_VERSION=3.25.0
 
 FROM golang:${GOLANG_VERSION} AS build-base
 ARG NGF_VERSION
 # Patched golang.org/x/net carried on top of the upstream release
 # renovate: datasource=go depName=golang.org/x/net
-ARG GOLANG_X_NET_VERSION=v0.62.0
+ARG GOLANG_X_NET_VERSION=v0.63.0
 # hadolint ignore=DL3018
 RUN apk add --no-cache git
 WORKDIR /src

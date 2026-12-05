@@ -37,13 +37,13 @@ for MANIFEST in "${MANIFESTS[@]}"; do
   # "nothing to scan" message so a crashed scan is never read as a pass.
   SCAN_STATUS=0
   SCAN_OUTPUT=$(kubescape scan framework nsa "${MANIFEST}" --severity-threshold high 2>&1) || SCAN_STATUS=$?
-  if echo "${SCAN_OUTPUT}" | grep -q "no resources found to scan"; then
+  if grep -q "no resources found to scan" <<< "${SCAN_OUTPUT}"; then
     log_info "No standard workload resources in ${APP_NAME} to scan with kubescape, skipping."
-  elif echo "${SCAN_OUTPUT}" | grep -E -q "│ *(Critical|High) │ [1-9]"; then
+  elif grep -E -q "│ *(Critical|High) │ [1-9]" <<< "${SCAN_OUTPUT}"; then
     echo "${SCAN_OUTPUT}" >&2
     log_error "kubescape detected compliance failures in ${APP_NAME}."
     exit 1
-  elif ! echo "${SCAN_OUTPUT}" | grep -E -q "│ *(Critical|High) │ +0"; then
+  elif ! grep -E -q "│ *(Critical|High) │ +0" <<< "${SCAN_OUTPUT}"; then
     echo "${SCAN_OUTPUT}" >&2
     log_error "kubescape did not produce a result summary for ${APP_NAME} (exit code ${SCAN_STATUS})."
     exit 1

@@ -5,7 +5,7 @@
 # Purpose: Executes host chroot package upgrades via system-upgrade-controller
 ###############################################
 
-ARG ALPINE_VERSION=3.24.4
+ARG ALPINE_VERSION=3.25.0
 FROM alpine:${ALPINE_VERSION}
 
 LABEL org.opencontainers.image.title="ModerServer OS Upgrade Runner" \

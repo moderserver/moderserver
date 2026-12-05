@@ -4,8 +4,8 @@
 # Purpose: Manages declarative node upgrades and OS chroot reconciliations
 ###############################################
 
-ARG SUC_VERSION=v0.21.0
-ARG ALPINE_VERSION=3.24.4
+ARG SUC_VERSION=v0.21.1
+ARG ALPINE_VERSION=3.25.0
 
 FROM rancher/system-upgrade-controller:${SUC_VERSION} AS upstream-bin
 FROM alpine:${ALPINE_VERSION}

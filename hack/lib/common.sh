@@ -31,21 +31,21 @@ GITLEAKS_VERSION="v8.30.1"
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:${GITLEAKS_VERSION}"
 
 # renovate: datasource=docker depName=koalaman/shellcheck
-SHELLCHECK_VERSION="v0.11.0"
+SHELLCHECK_VERSION="v0.12.0"
 SHELLCHECK_IMAGE="koalaman/shellcheck:${SHELLCHECK_VERSION}"
 
 # renovate: datasource=docker depName=renovate/renovate
-RENOVATE_VERSION="44.239.1"
+RENOVATE_VERSION="45.15.3"
 RENOVATE_IMAGE="renovate/renovate:${RENOVATE_VERSION}"
 
 # renovate: datasource=docker depName=alpine
-ALPINE_VERSION="3.24.4"
+ALPINE_VERSION="3.25.0"
 
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT_VERSION="1.38.0"
 
 # renovate: datasource=github-releases depName=k3s-io/k3s
-K3S_VERSION="v1.37.2+k3s1"
+K3S_VERSION="v1.37.3+k3s1"
 
 # Kubernetes version manifests are validated against: the one K3s ships
 # (v1.2.3+k3s1 -> 1.2.3), so it can never drift from the K3s pin above

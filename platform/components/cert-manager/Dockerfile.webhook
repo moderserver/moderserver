@@ -5,7 +5,7 @@
 ###############################################
 
 ARG CERT_MANAGER_VERSION=v1.21.3
-ARG ALPINE_VERSION=3.24.4
+ARG ALPINE_VERSION=3.25.0
 
 FROM quay.io/jetstack/cert-manager-webhook:${CERT_MANAGER_VERSION} AS webhook-bin
 FROM alpine:${ALPINE_VERSION}
