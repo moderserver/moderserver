@@ -6,6 +6,10 @@ metadata:
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
     upgrade.cattle.io/controller: system-upgrade-controller
+  annotations:
+    # Accepted conformance findings, with their reason (see test/conformance)
+    ignore-check.kube-linter.io/no-liveness-probe: "system-upgrade-controller opens no port and has no health command: there is nothing to probe"
+    ignore-check.kube-linter.io/no-readiness-probe: "system-upgrade-controller opens no port and has no health command: there is nothing to probe"
 spec:
   replicas: 1
   strategy:

@@ -1,0 +1,17 @@
+# kube-linter configuration of the ModerServer Conformance Suite.
+#
+# The built-in default checks stay enabled. The checks below are added because
+# the ModerServer Manifesto requires them:
+#
+#   "If an application crashes, deadlocks, or becomes unresponsive, the
+#    underlying engine detects and recovers it automatically through health
+#    and readiness probes."
+#
+# A workload whose binary exposes nothing to probe must say so on the object,
+# with the reason as the annotation value:
+#   ignore-check.kube-linter.io/no-liveness-probe: "<reason>"
+#   ignore-check.kube-linter.io/no-readiness-probe: "<reason>"
+checks:
+  include:
+    - no-liveness-probe
+    - no-readiness-probe

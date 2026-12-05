@@ -21,6 +21,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 require_tool kube-linter
 
 TARGET_DIR="${1:-.}"
+KUBE_LINTER_CONFIG="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kube-linter.yaml"
 
 log_info "[Conformance:Static] Auditing manifest best practices with kube-linter..."
 
@@ -31,7 +32,7 @@ if [[ ${#MANIFESTS[@]} -eq 0 ]]; then
 fi
 
 for MANIFEST in "${MANIFESTS[@]}"; do
-  kube-linter lint "${MANIFEST}"
+  kube-linter lint --config "${KUBE_LINTER_CONFIG}" "${MANIFEST}"
 done
 
 log_pass "kube-linter verification verified."

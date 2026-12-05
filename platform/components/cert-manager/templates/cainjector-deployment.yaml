@@ -32,6 +32,22 @@ spec:
           args:
             - --v=2
             - --leader-election-namespace=cert-manager
+          ports:
+            - name: http-metrics
+              containerPort: 9402
+          # The CA injector has no health endpoint: its metrics server is the
+          # only listener, and it is up as long as the process serves requests.
+          readinessProbe:
+            tcpSocket:
+              port: http-metrics
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http-metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
           securityContext:
             {{- include "common.security.container" (dict) | nindent 12 }}
           resources:

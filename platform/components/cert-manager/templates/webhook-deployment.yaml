@@ -47,6 +47,14 @@ spec:
               scheme: HTTP
             initialDelaySeconds: 3
             periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: healthcheck
+              scheme: HTTP
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
           securityContext:
             {{- include "common.security.container" (dict) | nindent 12 }}
           resources:

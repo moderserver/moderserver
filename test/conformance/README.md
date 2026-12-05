@@ -16,7 +16,7 @@ Audits source Dockerfiles, Helm charts, and rendered Kubernetes manifests prior 
 | **Trivy Image** | `static/verify-image-trivy.sh` | CVE vulnerability scanning against local container images |
 | **Helm** | `static/verify-charts-helm-lint.sh` | Chart syntax, templates, and dependency resolution |
 | **Kubeconform** | `static/verify-charts-kubeconform.sh` | Strict Kubernetes OpenAPI schema validation and CRD schemas |
-| **Kube-Linter** | `static/verify-charts-kube-linter.sh` | Security best practices (non-root, security contexts, probes) |
+| **Kube-Linter** | `static/verify-charts-kube-linter.sh` | Security best practices (non-root, security contexts), plus a liveness and a readiness probe on every container (`static/kube-linter.yaml`) |
 | **Polaris** | `static/verify-charts-polaris.sh` | Workload configuration scoring and production best practices |
 | **Kubescape** | `static/verify-charts-kubescape.sh` | NSA-CISA Kubernetes Hardening Guidance compliance |
 | **Trivy Config** | `static/verify-charts-trivy.sh` | Static manifest misconfiguration and privilege escalation detection |
@@ -34,6 +34,7 @@ Evaluates workloads running on an active Kubernetes cluster using industry-stand
 
 A finding is never silenced without a written reason:
 
+* A workload that cannot satisfy a kube-linter check carries an `ignore-check.kube-linter.io/<check>` annotation whose value is the reason.
 * `.trivyignore` (repository root) lists the accepted static findings. Each entry is commented, and CVE entries carry an expiry date.
 * `runtime/exceptions/<namespace>.trivyignore` lists accepted runtime findings for one namespace only. Every other namespace is scanned with no exception.
 
