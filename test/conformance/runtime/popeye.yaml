@@ -1,0 +1,17 @@
+---
+# The ModerServer Manifesto requires network isolation by default: a pod that no
+# NetworkPolicy selects, for ingress or for egress, fails the run instead of
+# only lowering the score.
+popeye:
+  overrides:
+    - code: 1204
+      severity: 3
+    - code: 1205
+      severity: 3
+  excludes:
+    linters:
+      pods:
+        instances:
+          # K3s ships these workloads without NetworkPolicy
+          - fqns: ["rx:^kube-system/"]
+            codes: [1204, 1205]

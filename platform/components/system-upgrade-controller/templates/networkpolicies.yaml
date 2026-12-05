@@ -1,1 +1,3 @@
 {{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "system-upgrade") }}
+---
+{{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "system-upgrade" "podSelector" (dict)) }}

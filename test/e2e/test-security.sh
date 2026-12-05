@@ -112,6 +112,49 @@ if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
 fi
 echo "    [PASS] Platform internals are isolated; only the gateway is reachable."
 
+# 7. Verify platform pods cannot open connections they have no use for
+echo "    Checking egress isolation of platform services..."
+NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+# <namespace>/<deployment> <host>:<port>...: what each may (OPEN) or may not reach
+egress_of() {
+  local workload="$1" target
+  shift
+  for target in "$@"; do
+    if kubectl exec -n "${workload%/*}" "deployment/${workload#*/}" -- nc -w 3 -z "${target%:*}" "${target#*:}" >/dev/null 2>&1; then
+      echo "OPEN ${workload} ${target}"
+    else
+      echo "BLOCKED ${workload} ${target}"
+    fi
+  done
+}
+EGRESS_RESULT=$(
+  egress_of argocd/argocd-redis "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of argocd/argocd-repo-server "argocd-redis.argocd:6379" "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of argocd/argocd-server "argocd-redis.argocd:6379" "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of cert-manager/cert-manager "${NODE_IP}:6443" "${NODE_IP}:10250" "argocd-redis.argocd:6379"
+  egress_of nginx-gateway/moderserver-gateway-nginx "argocd-server.argocd:80" "${NODE_IP}:6443" "${NODE_IP}:10250"
+)
+EXPECTED_EGRESS="BLOCKED argocd/argocd-redis ${NODE_IP}:6443
+BLOCKED argocd/argocd-redis ${NODE_IP}:10250
+OPEN argocd/argocd-repo-server argocd-redis.argocd:6379
+BLOCKED argocd/argocd-repo-server ${NODE_IP}:6443
+BLOCKED argocd/argocd-repo-server ${NODE_IP}:10250
+OPEN argocd/argocd-server argocd-redis.argocd:6379
+OPEN argocd/argocd-server ${NODE_IP}:6443
+BLOCKED argocd/argocd-server ${NODE_IP}:10250
+OPEN cert-manager/cert-manager ${NODE_IP}:6443
+BLOCKED cert-manager/cert-manager ${NODE_IP}:10250
+BLOCKED cert-manager/cert-manager argocd-redis.argocd:6379
+OPEN nginx-gateway/moderserver-gateway-nginx argocd-server.argocd:80
+BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:6443
+BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:10250"
+if [ "${EGRESS_RESULT}" != "${EXPECTED_EGRESS}" ]; then
+  echo "FAIL: Unexpected egress from platform pods (expected <, found >):" >&2
+  diff <(echo "${EXPECTED_EGRESS}") <(echo "${EGRESS_RESULT}") >&2 || true
+  exit 1
+fi
+echo "    [PASS] Platform pods only reach what they need; the node and the API are closed to the others."
+
 # The next checks read the node itself: a privileged pod enters the host
 # namespaces, in a namespace that is allowed to (and that is removed afterwards).
 NODE_NAMESPACE="e2e-node"
@@ -133,7 +176,7 @@ if ! kubectl wait -n "${NODE_NAMESPACE}" --for=condition=Ready pod/node-shell --
   exit 1
 fi
 
-# 7. Verify the kubelet API refuses unauthenticated requests (CIS 4.2.1, 4.2.4)
+# 8. Verify the kubelet API refuses unauthenticated requests (CIS 4.2.1, 4.2.4)
 echo "    Checking kubelet API access..."
 if on_node nc -z -w 2 127.0.0.1 10255 2>/dev/null; then
   echo "FAIL: The kubelet read-only port (10255) is open." >&2
@@ -146,7 +189,7 @@ if ! grep -q "401 Unauthorized" <<< "${KUBELET_ANSWER}"; then
 fi
 echo "    [PASS] Kubelet read-only port is closed and anonymous requests are rejected."
 
-# 8. Verify every kernel parameter of os/sysctl.d is in effect on the node
+# 9. Verify every kernel parameter of os/sysctl.d is in effect on the node
 echo "    Checking kernel parameters..."
 SYSCTL_EXPECTED=$(grep -vE '^[[:space:]]*(#|$)' "${CORE_ROOT}/os/sysctl.d/99-moderserver.conf" | sed -E 's/[[:space:]]*=[[:space:]]*/ = /')
 SYSCTL_KEYS=$(sed -E 's/ = .*//' <<< "${SYSCTL_EXPECTED}")
@@ -159,7 +202,7 @@ if [ "${SYSCTL_ACTUAL}" != "${SYSCTL_EXPECTED}" ]; then
 fi
 echo "    [PASS] All $(wc -l <<< "${SYSCTL_EXPECTED}") kernel parameters are in effect."
 
-# 9. Verify Secrets are encrypted at rest (CIS 1.2.27)
+# 10. Verify Secrets are encrypted at rest (CIS 1.2.27)
 echo "    Checking Secrets encryption at rest..."
 ENCRYPTION_STATUS=$(on_node k3s secrets-encrypt status 2>&1 || true)
 if ! grep -q "Encryption Status: Enabled" <<< "${ENCRYPTION_STATUS}"; then

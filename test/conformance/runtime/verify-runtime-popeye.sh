@@ -18,6 +18,7 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../hack" && pwd)/lib/common.sh"
 require_tool popeye
 
+POPEYE_CONFIG="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/popeye.yaml"
 NAMESPACE="${1:-default}"
 SELECTOR="${2:-}"
 
@@ -37,6 +38,7 @@ log_info "[Conformance:Runtime] Sanitizing active namespace '${NAMESPACE}' with 
 popeye \
   "${NAMESPACE_ARGS[@]}" \
   "${EXTRA_ARGS[@]}" \
+  --file "${POPEYE_CONFIG}" \
   --min-score 70 \
   --save=false \
   --out standard

@@ -27,7 +27,7 @@ Evaluates workloads running on an active Kubernetes cluster using industry-stand
 
 | Tool | Script | Focus |
 | :--- | :--- | :--- |
-| **Popeye** | `runtime/verify-runtime-popeye.sh` | Live cluster sanitization, misallocation, and resource health scoring |
+| **Popeye** | `runtime/verify-runtime-popeye.sh` | Live cluster sanitization, misallocation, and resource health scoring; fails on any pod that no NetworkPolicy selects for ingress or egress (`runtime/popeye.yaml`) |
 | **Trivy K8s** | `runtime/verify-runtime-trivy.sh` | Live cluster vulnerability, RBAC, and workload misconfiguration audit |
 
 ### Accepted Findings

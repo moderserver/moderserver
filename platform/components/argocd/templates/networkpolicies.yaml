@@ -79,3 +79,73 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+---
+{{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "argocd" "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/component" "operator" "In" "values" (list "application-controller" "server"))))) }}
+---
+# Inside the namespace: the three Argo CD services use Redis, and the
+# application controller and the server use the repository server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd-internal
+  namespace: argocd
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - application-controller
+          - repo-server
+          - server
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: repo-server
+      ports:
+        - protocol: TCP
+          port: 8081
+---
+# The repository server fetches the GitOps repository, whose address is chosen
+# at installation (bootstrap/moderserver.conf): any address outside the pod and
+# service networks is allowed, on the ports Git uses (SSH, HTTPS, git://).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd-repo-server-git
+  namespace: argocd
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: repo-server
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: repo-server
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.42.0.0/16
+              - 10.43.0.0/16
+      ports:
+        - protocol: TCP
+          port: 22
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 9418

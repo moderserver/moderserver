@@ -46,7 +46,9 @@ BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
 
 MODE="interactive"
 LOCAL_DEV="${LOCAL_DEV:-true}"
-GITOPS_MIRROR_PORT=19418
+# The standard Git port: the only one, with SSH and HTTPS, that the Argo CD
+# repository server may reach outside the cluster
+GITOPS_MIRROR_PORT=9418
 GITOPS_MIRROR_URL="git://10.0.2.2:${GITOPS_MIRROR_PORT}/moderserver.git"
 
 while [[ $# -gt 0 ]]; do
