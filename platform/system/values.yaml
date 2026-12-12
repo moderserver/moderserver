@@ -21,6 +21,13 @@ components:
     namespace: moderserver-system
     syncWave: "0"
 
+  kube-system-policies:
+    enabled: true
+    name: kube-system-policies
+    path: platform/components/kube-system-policies
+    namespace: kube-system
+    syncWave: "0"
+
   cert-manager:
     enabled: true
     name: cert-manager

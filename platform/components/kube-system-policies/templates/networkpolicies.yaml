@@ -1,0 +1,58 @@
+{{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "kube-system") }}
+---
+# CoreDNS, metrics-server and local-path-provisioner all watch the API server.
+{{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "kube-system" "podSelector" (dict)) }}
+---
+# CoreDNS answers every pod and the node, and forwards what it does not know to
+# the resolvers of the node, whose addresses are not known to a chart.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: coredns
+  namespace: kube-system
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      k8s-app: kube-dns
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# metrics-server is called by the API server, which is not a pod, and scrapes
+# the kubelet of every node: both use port 10250.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-server
+  namespace: kube-system
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      k8s-app: metrics-server
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 10250
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 10250

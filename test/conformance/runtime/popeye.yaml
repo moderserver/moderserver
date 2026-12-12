@@ -8,10 +8,3 @@ popeye:
       severity: 3
     - code: 1205
       severity: 3
-  excludes:
-    linters:
-      pods:
-        instances:
-          # K3s ships these workloads without NetworkPolicy
-          - fqns: ["rx:^kube-system/"]
-            codes: [1204, 1205]

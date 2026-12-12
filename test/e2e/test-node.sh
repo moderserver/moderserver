@@ -43,3 +43,20 @@ if [ "${NODE_STATUS}" != "True" ]; then
 fi
 
 echo "--> [PASS] Node '${NODE_NAME}' is Ready (Kubelet: ${KUBELET_VERSION}, OS: ${OS_IMAGE})"
+
+# 4. Node metrics are served: metrics-server reaches the kubelet and the API
+# server reaches metrics-server through the kube-system network policies
+METRICS_OK=false
+for _ in $(seq 1 40); do
+  if kubectl top node "${NODE_NAME}" >/dev/null 2>&1; then
+    METRICS_OK=true
+    break
+  fi
+  sleep 3
+done
+if [ "${METRICS_OK}" != "true" ]; then
+  echo "FAIL: node metrics are not served (kubectl top node)." >&2
+  kubectl get apiservice v1beta1.metrics.k8s.io >&2 || true
+  exit 1
+fi
+echo "--> [PASS] Node metrics are served by metrics-server."
