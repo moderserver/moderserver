@@ -25,6 +25,15 @@ spec:
   kubernetes:
     deployment:
       replicas: 1
+      # The pod holds the node's ports 80 and 443, so a new pod cannot start
+      # next to the old one: replace it instead of rolling it.
+      patches:
+        - type: Merge
+          value:
+            spec:
+              strategy:
+                type: Recreate
+                rollingUpdate: null
       container:
         image:
           repository: {{ printf "%s/nginx-gateway-fabric-nginx" (include "common.images.registry" .) | quote }}

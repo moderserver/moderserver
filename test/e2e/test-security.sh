@@ -134,7 +134,7 @@ EGRESS_RESULT=$(
   egress_of cert-manager/cert-manager "${NODE_IP}:6443" "${NODE_IP}:10250" "argocd-redis.argocd:6379"
   egress_of nginx-gateway/moderserver-gateway-nginx "argocd-server.argocd:80" "${NODE_IP}:6443" "${NODE_IP}:10250"
 )
-EXPECTED_EGRESS="BLOCKED argocd/argocd-redis ${NODE_IP}:6443
+EXPECTED_EGRESS="OPEN argocd/argocd-redis ${NODE_IP}:6443
 BLOCKED argocd/argocd-redis ${NODE_IP}:10250
 OPEN argocd/argocd-repo-server argocd-redis.argocd:6379
 BLOCKED argocd/argocd-repo-server ${NODE_IP}:6443

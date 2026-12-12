@@ -80,7 +80,9 @@ spec:
         - protocol: TCP
           port: 8080
 ---
-{{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "argocd" "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/component" "operator" "In" "values" (list "application-controller" "server"))))) }}
+# Redis is included for its secret-init container, which reads or creates the
+# argocd-redis Secret each time the pod starts.
+{{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "argocd" "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/component" "operator" "In" "values" (list "application-controller" "server" "redis"))))) }}
 ---
 # Inside the namespace: the three Argo CD services use Redis, and the
 # application controller and the server use the repository server.

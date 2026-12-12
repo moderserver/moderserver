@@ -77,4 +77,15 @@ case "${HTTP_RESULT}" in
 esac
 echo "    [PASS] Plain HTTP on port 80 redirects to HTTPS."
 
+# 5. The data plane can be updated: its pod holds the node's ports 80 and 443,
+# so a rollout only completes if the old pod is stopped before the new one starts
+DATA_PLANE=$(kubectl get deployment -n nginx-gateway -l gateway.networking.k8s.io/gateway-name=moderserver-gateway -o name)
+kubectl rollout restart -n nginx-gateway "${DATA_PLANE}" >/dev/null
+if ! kubectl rollout status -n nginx-gateway "${DATA_PLANE}" --timeout=120s >/dev/null; then
+  echo "FAIL: the gateway data plane did not complete a rollout." >&2
+  kubectl get pods -n nginx-gateway -o wide >&2 || true
+  exit 1
+fi
+echo "    [PASS] The gateway data plane completes a rollout."
+
 echo "--> [PASS] Gateway routing and TLS validation succeeded."
