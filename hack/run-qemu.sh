@@ -24,7 +24,7 @@ require_tool python3
 
 KUBECONFIG_OUT="${OUTPUT_DIR}/kubeconfig.yaml"
 PID_FILE="${OUTPUT_DIR}/run-qemu.pid"
-RUN_DIR="/tmp/moderserver-qemu-run"
+RUN_DIR="${OUTPUT_DIR}/qemu-run"
 STATE_FILE="${RUN_DIR}/state.env"
 VM_DISK="${RUN_DIR}/disk.qcow2"
 SERIAL_LOG="${RUN_DIR}/serial.log"
@@ -260,7 +260,7 @@ prepare_git_mirror() {
   docker run -d --name moderserver-git-mirror \
     --net=host \
     -v "${local_git_dir}":/git \
-    "alpine:${ALPINE_VERSION}" sh -c "apk add --no-cache git git-daemon >/dev/null 2>&1 && git config --global --add safe.directory '*' && exec git daemon --verbose --export-all --port=${GITOPS_MIRROR_PORT} --base-path=/git /git" >/dev/null
+    "alpine:${ALPINE_VERSION}" sh -c "apk add --no-cache git git-daemon >/dev/null 2>&1 && git config --global --add safe.directory '*' && exec git daemon --verbose --export-all --listen=127.0.0.1 --port=${GITOPS_MIRROR_PORT} --base-path=/git /git" >/dev/null
 
   log_info "Waiting for local GitOps mirror to become responsive on port ${GITOPS_MIRROR_PORT}..."
   local mirror_ready=false
@@ -369,7 +369,7 @@ start_vm() {
   qemu-system-x86_64 \
     "${QEMU_ARGS[@]}" \
     -smbios "type=11,${dev_options}" \
-    -netdev "user,id=net0,hostfwd=tcp::${PORT_API}-:6443,hostfwd=tcp::${PORT_HTTP}-:80,hostfwd=tcp::${PORT_HTTPS}-:443" \
+    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${PORT_API}-:6443,hostfwd=tcp:127.0.0.1:${PORT_HTTP}-:80,hostfwd=tcp:127.0.0.1:${PORT_HTTPS}-:443" \
     -device virtio-net-pci,netdev=net0 \
     -monitor "unix:${MONITOR_SOCK},server,nowait" \
     -serial file:"${SERIAL_LOG}" >/dev/null 2>&1 &

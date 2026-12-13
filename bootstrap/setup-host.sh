@@ -105,13 +105,12 @@ else
   apk add --root "${ROOT:-/}" --update-cache ${PACKAGES}
 fi
 
-# 3. Kernel modules (container networking, WireGuard)
+# 3. Kernel modules (container networking)
 echo "--> Enabling required kernel modules..."
 mkdir -p "${ROOT}/etc/modules-load.d"
 cat << 'EOF_MODULES' > "${ROOT}/etc/modules-load.d/moderserver.conf"
 overlay
 br_netfilter
-wireguard
 EOF_MODULES
 
 # 4. ZRAM compressed swap (2GB in-RAM safety buffer for 4GB hardware)
@@ -218,7 +217,7 @@ in_root passwd -l root >/dev/null
 
 # 12. Apply kernel settings immediately when configuring the running system
 if [ -z "${ROOT}" ]; then
-  modprobe -a overlay br_netfilter wireguard
+  modprobe -a overlay br_netfilter
   sysctl -q -p /etc/sysctl.d/99-moderserver.conf
 fi
 

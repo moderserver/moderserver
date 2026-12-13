@@ -17,9 +17,6 @@ ebtables
 # cgroup inspection tooling
 cgroup-tools
 
-# Remote access tunnels
-wireguard-tools
-
 # Time synchronisation (TLS and certificate validity depend on it)
 chrony
 

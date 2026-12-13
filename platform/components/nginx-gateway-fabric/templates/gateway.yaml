@@ -8,12 +8,14 @@ metadata:
 spec:
   gatewayClassName: nginx
   listeners:
+    # Only the redirect to HTTPS below attaches here, so no other namespace
+    # can serve plain HTTP.
     - name: http
       port: 80
       protocol: HTTP
       allowedRoutes:
         namespaces:
-          from: All
+          from: Same
     - name: https
       port: 443
       protocol: HTTPS
