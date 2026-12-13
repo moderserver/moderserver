@@ -138,6 +138,35 @@ for file in config.yaml kubelet.config pod-security.yaml; do
   chmod 600 "${ROOT}/etc/rancher/k3s/${file}"
 done
 
+# Node configuration: kept when it exists (the installer writes it), since it
+# says whether this node runs alone, starts a cluster or joins one
+mkdir -p "${ROOT}/etc/moderserver"
+if [ ! -f "${ROOT}/etc/moderserver/moderserver.conf" ]; then
+  cp "${SCRIPT_DIR}/moderserver.conf" "${ROOT}/etc/moderserver/moderserver.conf"
+fi
+chmod 600 "${ROOT}/etc/moderserver/moderserver.conf"
+CLUSTER_TOKEN=""
+CLUSTER_SERVER=""
+# shellcheck disable=SC1091
+. "${ROOT}/etc/moderserver/moderserver.conf"
+
+NODE_ROLE="server"
+if [ -n "${CLUSTER_SERVER}" ]; then
+  NODE_ROLE="worker"
+  cp "${SCRIPT_DIR}/config-agent.yaml" "${ROOT}/etc/rancher/k3s/config.yaml"
+  rm -f "${ROOT}/etc/rancher/k3s/pod-security.yaml"
+fi
+if [ -n "${CLUSTER_TOKEN}" ]; then
+  mkdir -p "${ROOT}/etc/rancher/k3s/config.yaml.d"
+  {
+    echo "token: \"${CLUSTER_TOKEN}\""
+    if [ "${NODE_ROLE}" = "worker" ]; then
+      echo "server: \"${CLUSTER_SERVER}\""
+    fi
+  } > "${ROOT}/etc/rancher/k3s/config.yaml.d/cluster.yaml"
+  chmod 600 "${ROOT}/etc/rancher/k3s/config.yaml.d/cluster.yaml"
+fi
+
 # 7. Pinned K3s binary: shipped next to this script by the installer image,
 #    otherwise downloaded and verified against the release checksums.
 echo "--> Installing K3s binary (${K3S_VERSION})..."
@@ -174,18 +203,15 @@ if [ -d "${SCRIPT_DIR}/images" ]; then
 fi
 
 # 9. Node configuration and GitOps bootstrap
-echo "--> Installing ModerServer node configuration..."
-mkdir -p "${ROOT}/etc/moderserver"
-if [ ! -f "${ROOT}/etc/moderserver/moderserver.conf" ]; then
-  cp "${SCRIPT_DIR}/moderserver.conf" "${ROOT}/etc/moderserver/moderserver.conf"
-fi
-
+echo "--> Installing the GitOps bootstrap..."
 mkdir -p "${ROOT}/usr/local/sbin"
 cp "${SCRIPT_DIR}/moderserver-bootstrap.sh" "${ROOT}/usr/local/sbin/moderserver-bootstrap"
 chmod 755 "${ROOT}/usr/local/sbin/moderserver-bootstrap"
 
 GITOPS_BOOTSTRAP="false"
-if [ -d "${SCRIPT_DIR}/manifests" ]; then
+if [ "${NODE_ROLE}" = "worker" ]; then
+  echo "--> Worker node: the platform is installed by the servers of the cluster."
+elif [ -d "${SCRIPT_DIR}/manifests" ]; then
   echo "--> Installing GitOps bootstrap manifests..."
   mkdir -p "${ROOT}/usr/share/moderserver/bootstrap"
   cp "${SCRIPT_DIR}/manifests"/*.yaml "${ROOT}/usr/share/moderserver/bootstrap/"
@@ -200,10 +226,21 @@ fi
 echo "--> Installing OpenRC services..."
 cp "${SCRIPT_DIR}/k3s-service" "${ROOT}/etc/init.d/k3s"
 cp "${SCRIPT_DIR}/moderserver-bootstrap-service" "${ROOT}/etc/init.d/moderserver-bootstrap"
-chmod 755 "${ROOT}/etc/init.d/k3s" "${ROOT}/etc/init.d/moderserver-bootstrap"
+cp "${SCRIPT_DIR}/moderserver-peers-service" "${ROOT}/etc/init.d/moderserver-peers"
+cp "${SCRIPT_DIR}/moderserver-peers.sh" "${ROOT}/usr/local/sbin/moderserver-peers"
+chmod 755 "${ROOT}/etc/init.d/k3s" "${ROOT}/etc/init.d/moderserver-bootstrap" \
+  "${ROOT}/etc/init.d/moderserver-peers" "${ROOT}/usr/local/sbin/moderserver-peers"
+if [ "${NODE_ROLE}" = "worker" ]; then
+  sed -i 's/^command_args="server"$/command_args="agent"/' "${ROOT}/etc/init.d/k3s"
+fi
 
 # Host firewall: our rule set replaces the distribution's example
 cp "${SCRIPT_DIR}/firewall/nftables.nft" "${ROOT}/etc/nftables.nft"
+if [ "${NODE_ROLE}" = "server" ] && [ -n "${CLUSTER_TOKEN}" ]; then
+  # A node that joins is not known yet: the API is open to the network, where
+  # it accepts nobody without the cluster token or a credential
+  echo "add element inet moderserver open_ports { 6443 }" >> "${ROOT}/etc/nftables.nft"
+fi
 
 enable_service nftables boot
 enable_service cgroups boot
@@ -213,6 +250,9 @@ enable_service chronyd default
 enable_service k3s default
 if [ "${GITOPS_BOOTSTRAP}" = "true" ]; then
   enable_service moderserver-bootstrap default
+fi
+if [ -n "${CLUSTER_TOKEN}" ]; then
+  enable_service moderserver-peers default
 fi
 
 # 11. No password logins: the node is managed through GitOps and the Kubernetes API

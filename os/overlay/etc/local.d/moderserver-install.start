@@ -36,8 +36,8 @@
 # Installation configuration (optional): a file named moderserver.conf on any
 # volume labelled MODERSERVER (a partition of the installation media or another
 # USB stick). It can set the values of /etc/moderserver/moderserver.conf
-# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN) and BULK_DISKS="none" to leave the
-# hard disks alone.
+# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN, CLUSTER_TOKEN, CLUSTER_SERVER),
+# HOSTNAME, and BULK_DISKS="none" to leave the hard disks alone.
 
 set -eu
 
@@ -303,18 +303,27 @@ printf '%s' "${BULK_FSTAB}" >> "${TARGET}/etc/fstab"
 # installation configuration
 mkdir -p "${TARGET}/etc/moderserver"
 cp "${PAYLOAD}/bootstrap/moderserver.conf" "${TARGET}/etc/moderserver/moderserver.conf"
-for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN; do
+for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN CLUSTER_TOKEN CLUSTER_SERVER; do
   value="$(conf_value "${key}")"
   if [ -n "${value}" ]; then
     sed -i "s|^${key}=.*|${key}=\"${value}\"|" "${TARGET}/etc/moderserver/moderserver.conf"
   fi
 done
 
-# 8. Identity and networking: DHCP on every wired interface
-echo "moderserver" > "${TARGET}/etc/hostname"
-cat << 'EOF_HOSTS' > "${TARGET}/etc/hosts"
-127.0.0.1	moderserver localhost
-::1		moderserver localhost
+# 8. Identity and networking: DHCP on every wired interface. Node names are
+# unique in a cluster: a server that joins one gets a name of its own from its
+# network card unless the installation configuration gives one.
+NODE_NAME="$(conf_value HOSTNAME)"
+if [ -z "${NODE_NAME}" ]; then
+  NODE_NAME="moderserver"
+  if [ -n "$(conf_value CLUSTER_SERVER)" ]; then
+    NODE_NAME="moderserver-$(cat /sys/class/net/*/address | grep -v '^00:00:00:00:00:00$' | head -n 1 | tr -d ':' | tail -c 7)"
+  fi
+fi
+echo "${NODE_NAME}" > "${TARGET}/etc/hostname"
+cat << EOF_HOSTS > "${TARGET}/etc/hosts"
+127.0.0.1	${NODE_NAME} localhost
+::1		${NODE_NAME} localhost
 EOF_HOSTS
 
 WIRED_INTERFACES=""

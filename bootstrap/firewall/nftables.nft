@@ -18,6 +18,12 @@ table inet moderserver {
 		type inet_service
 	}
 
+	# Addresses of the other nodes of the cluster, kept up to date by the
+	# moderserver-peers service. Empty on a server installed alone.
+	set cluster_nodes {
+		type ipv4_addr
+	}
+
 	chain input {
 		type filter hook input priority filter - 10; policy drop;
 
@@ -31,6 +37,11 @@ table inet moderserver {
 
 		iifname { "cni0", "flannel.1" } tcp dport { 6443, 10250 } accept \
 		comment "Pods reach the Kubernetes API and the kubelet (metrics-server)"
+
+		ip saddr @cluster_nodes tcp dport { 6443, 10250 } accept \
+		comment "Kubernetes API and kubelet between the nodes of the cluster"
+		ip saddr @cluster_nodes udp dport 8472 accept \
+		comment "Pod network between the nodes of the cluster"
 
 		tcp dport @open_ports accept
 	}

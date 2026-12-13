@@ -22,9 +22,21 @@ require_tool qemu-img
 require_tool kubectl
 require_tool python3
 
+# Several machines: each has a name (VM_NAME) and its own files, and they share
+# a network (VM_NETWORK=bridge). The machine without a name is the first
+# server of the cluster; the kubeconfig is always the one of that server.
+VM_NAME="${VM_NAME:-}"
+VM_NETWORK="${VM_NETWORK:-user}"
+VM_BRIDGE="${VM_BRIDGE:-virbr0}"
+# A network card address of its own for a named machine
+VM_MAC="52:54:00:12:34:56"
+if [[ -n "${VM_NAME}" ]]; then
+  VM_MAC="52:54:00:$(printf '%s' "${VM_NAME}" | md5sum | sed -E 's/^(..)(..)(..).*/\1:\2:\3/')"
+fi
+
 KUBECONFIG_OUT="${OUTPUT_DIR}/kubeconfig.yaml"
-PID_FILE="${OUTPUT_DIR}/run-qemu.pid"
-RUN_DIR="${OUTPUT_DIR}/qemu-run"
+PID_FILE="${OUTPUT_DIR}/run-qemu${VM_NAME:+-${VM_NAME}}.pid"
+RUN_DIR="${OUTPUT_DIR}/qemu-run${VM_NAME:+-${VM_NAME}}"
 STATE_FILE="${RUN_DIR}/state.env"
 VM_DISK="${RUN_DIR}/disk.qcow2"
 SERIAL_LOG="${RUN_DIR}/serial.log"
@@ -55,7 +67,26 @@ LOCAL_DEV="${LOCAL_DEV:-true}"
 # The mirror is served over HTTP, which Flux accepts, on the one port besides
 # SSH and HTTPS that its source-controller may reach outside the cluster
 GITOPS_MIRROR_PORT=9418
-GITOPS_MIRROR_URL="http://10.0.2.2:${GITOPS_MIRROR_PORT}/cgi-bin/git/moderserver.git"
+# Where the machines reach this host, and where the mirror listens
+HOST_ADDRESS="10.0.2.2"
+MIRROR_LISTEN="127.0.0.1"
+if [[ "${VM_NETWORK}" == "bridge" ]]; then
+  HOST_ADDRESS="$(ip -4 -o addr show dev "${VM_BRIDGE}" | awk '{sub("/.*", "", $4); print $4; exit}')"
+  MIRROR_LISTEN="${HOST_ADDRESS}"
+fi
+GITOPS_MIRROR_URL="http://${HOST_ADDRESS}:${GITOPS_MIRROR_PORT}/cgi-bin/git/moderserver.git"
+
+# A machine that joins a cluster (CLUSTER_SERVER in its installation
+# configuration) is a worker: it has no kubeconfig and no GitOps mirror of its own
+VM_ROLE="server"
+if [[ -n "${INSTALL_CONF:-}" ]] && grep -q '^CLUSTER_SERVER="\{0,1\}[^"]' "${INSTALL_CONF}"; then
+  VM_ROLE="worker"
+fi
+
+# The address of this machine on the bridge, once it has talked to the host
+vm_address() {
+  ip -4 neigh show dev "${VM_BRIDGE}" | awk -v mac="${VM_MAC}" '$3 == mac {print $1; exit}'
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -176,12 +207,14 @@ kill_vm() {
 }
 
 stop_vm() {
-  docker rm -f moderserver-git-mirror >/dev/null 2>&1 || true
+  if [[ "${VM_ROLE}" == "server" ]]; then
+    docker rm -f moderserver-git-mirror >/dev/null 2>&1 || true
+  fi
   if [[ -n "$(vm_pid)" ]]; then
     log_info "Stopping ModerServer QEMU virtual machine (PID: $(vm_pid))..."
   fi
   kill_vm
-  pkill -f "${RUN_DIR}" 2>/dev/null || true
+  pkill -f "${RUN_DIR}/" 2>/dev/null || true
   save_logs
   rm -rf "${RUN_DIR}"
   log_pass "ModerServer QEMU machine stopped cleanly."
@@ -267,7 +300,7 @@ snapshot_working_tree() {
 }
 
 prepare_git_mirror() {
-  if [[ "${LOCAL_DEV}" != "true" ]]; then
+  if [[ "${LOCAL_DEV}" != "true" || "${VM_ROLE}" != "server" ]]; then
     return 0
   fi
   require_tool docker
@@ -287,12 +320,12 @@ prepare_git_mirror() {
       mkdir -p /www/cgi-bin
       printf '#!/bin/sh\nexport GIT_PROJECT_ROOT=/git GIT_HTTP_EXPORT_ALL=1\nexec git -c safe.directory=* http-backend\n' > /www/cgi-bin/git
       chmod +x /www/cgi-bin/git
-      exec httpd -f -p 127.0.0.1:${GITOPS_MIRROR_PORT} -h /www" >/dev/null
+      exec httpd -f -p ${MIRROR_LISTEN}:${GITOPS_MIRROR_PORT} -h /www" >/dev/null
 
   log_info "Waiting for local GitOps mirror to become responsive on port ${GITOPS_MIRROR_PORT}..."
   local mirror_ready=false
   for _ in $(seq 1 60); do
-    if (echo > "/dev/tcp/127.0.0.1/${GITOPS_MIRROR_PORT}") 2>/dev/null; then
+    if (echo > "/dev/tcp/${MIRROR_LISTEN}/${GITOPS_MIRROR_PORT}") 2>/dev/null; then
       mirror_ready=true
       break
     fi
@@ -358,7 +391,7 @@ install_vm() {
     "${QEMU_ARGS[@]}" \
     -boot d \
     -cdrom "${IMAGE_ISO}" \
-    -nic user,model=virtio-net-pci,restrict=on \
+    -nic "user,model=virtio-net-pci,restrict=on,mac=${VM_MAC}" \
     -no-reboot \
     -serial file:"${INSTALL_LOG}" >/dev/null 2>&1 &
   local pid=$!
@@ -402,18 +435,38 @@ start_vm() {
     dev_options+=",value=moderserver.dev.domain=${DEV_DOMAIN}"
   fi
 
+  local netdev="user,id=net0,hostfwd=tcp:127.0.0.1:${PORT_API}-:6443,hostfwd=tcp:127.0.0.1:${PORT_HTTP}-:80,hostfwd=tcp:127.0.0.1:${PORT_HTTPS}-:443"
+  if [[ "${VM_NETWORK}" == "bridge" ]]; then
+    netdev="bridge,id=net0,br=${VM_BRIDGE}"
+  fi
+
   log_info "Booting ModerServer from its disk (4GB RAM)..."
   : > "${SERIAL_LOG}"
   rm -f "${MONITOR_SOCK}"
   qemu-system-x86_64 \
     "${QEMU_ARGS[@]}" \
     -smbios "type=11,${dev_options}" \
-    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${PORT_API}-:6443,hostfwd=tcp:127.0.0.1:${PORT_HTTP}-:80,hostfwd=tcp:127.0.0.1:${PORT_HTTPS}-:443" \
-    -device virtio-net-pci,netdev=net0 \
+    -netdev "${netdev}" \
+    -device "virtio-net-pci,netdev=net0,mac=${VM_MAC}" \
     -monitor "unix:${MONITOR_SOCK},server,nowait" \
     -serial file:"${SERIAL_LOG}" >/dev/null 2>&1 &
   QEMU_PID=$!
   echo "${QEMU_PID}" > "${PID_FILE}"
+
+  if [[ "${VM_ROLE}" == "worker" ]]; then
+    # Named after its network card by the installer
+    local node_name
+    node_name="moderserver-$(printf '%s' "${VM_MAC}" | tr -d ':' | tail -c 6)"
+    log_info "Waiting for the worker '${node_name}' to join the cluster..."
+    if ! kubectl --kubeconfig "${KUBECONFIG_OUT}" wait --for=create "node/${node_name}" --timeout="${BOOT_TIMEOUT}s" >/dev/null ||
+      ! kubectl --kubeconfig "${KUBECONFIG_OUT}" wait --for=condition=Ready "node/${node_name}" --timeout=180s; then
+      log_error "The worker '${node_name}' did not join the cluster. Serial console:"
+      tail -n 60 "${SERIAL_LOG}" >&2
+      exit 1
+    fi
+    log_pass "Worker '${node_name}' joined the cluster."
+    return 0
+  fi
 
   log_info "Waiting for ModerServer OS to boot and initialize K3s..."
   local elapsed=0
@@ -443,7 +496,11 @@ start_vm() {
     /===END_MODERSERVER_KUBECONFIG===/   { flag=0; if (length(block) > 100) { printf "%s", block; exit } }
     flag { block = block $0 "\n" }
   ' "${SERIAL_LOG}" | tr -d '\r' > "${KUBECONFIG_OUT}"
-  sed -i -E "s#server: https://.*:6443#server: https://127.0.0.1:${PORT_API}#" "${KUBECONFIG_OUT}"
+  local api="127.0.0.1:${PORT_API}"
+  if [[ "${VM_NETWORK}" == "bridge" ]]; then
+    api="$(vm_address):6443"
+  fi
+  sed -i -E "s#server: https://.*:6443#server: https://${api}#" "${KUBECONFIG_OUT}"
   chmod 600 "${KUBECONFIG_OUT}"
   export KUBECONFIG="${KUBECONFIG_OUT}"
 
@@ -709,7 +766,9 @@ LOCAL_DEV="${LOCAL_DEV}"
 FIRMWARE="${FIRMWARE}"
 STATE
 start_vm
-wait_for_k8s_node
+if [[ "${VM_ROLE}" == "server" ]]; then
+  wait_for_k8s_node
+fi
 
 if [[ "${MODE}" == "daemon" ]]; then
   log_pass "ModerServer QEMU virtual machine running in background (PID: ${QEMU_PID})."
