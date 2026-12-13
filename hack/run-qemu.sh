@@ -42,6 +42,11 @@ FIRMWARE="${FIRMWARE:-bios}"
 OVMF_DIR="${OVMF_DIR:-}"
 
 # Seconds to wait for the unattended installation and for a boot to reach K3s
+# Extra blank disks, which the installer prepares as bulk storage
+VM_BULK_DISKS="${VM_BULK_DISKS:-0}"
+# An installation configuration (moderserver.conf) to put on a volume labelled
+# MODERSERVER, as an owner would on a USB stick
+INSTALL_CONF="${INSTALL_CONF:-}"
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
 
@@ -74,6 +79,10 @@ while [[ $# -gt 0 ]]; do
       MODE="reboot"
       shift
       ;;
+    --reinstall|reinstall)
+      MODE="reinstall"
+      shift
+      ;;
     --sync|sync)
       MODE="sync"
       shift
@@ -101,6 +110,7 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --daemon         Install and start the machine in background and export kubeconfig"
       echo "  $0 --wait           Wait until the platform of the running machine is fully reconciled"
       echo "  $0 --reboot         Gracefully power the running machine off and boot it again from its disk"
+      echo "  $0 --reinstall      Replace the system disk by a blank one and install again, keeping the bulk disks"
       echo "  $0 --sync           Publish the current working tree to the running machine's GitOps mirror"
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
@@ -177,9 +187,10 @@ stop_vm() {
   log_pass "ModerServer QEMU machine stopped cleanly."
 }
 
+IMAGE_ISO="${OUTPUT_DIR}/moderserver-alpine-${ALPINE_VERSION}.iso"
+
 prepare_vm_storage() {
   log_info "Preparing virtual machine storage..."
-  IMAGE_ISO="${OUTPUT_DIR}/moderserver-alpine-${ALPINE_VERSION}.iso"
   if [[ ! -f "${IMAGE_ISO}" ]]; then
     log_error "ModerServer installer image not found: ${IMAGE_ISO}"
     log_error "Please run 'make build-image' first before starting the QEMU machine."
@@ -189,6 +200,18 @@ prepare_vm_storage() {
   rm -rf "${RUN_DIR}"
   mkdir -p "${RUN_DIR}"
   qemu-img create -f qcow2 "${VM_DISK}" 20G >/dev/null
+  local i
+  for i in $(seq 1 "${VM_BULK_DISKS}"); do
+    # Smaller than the system disk: the installer must prefer the SSD
+    qemu-img create -f qcow2 "${RUN_DIR}/bulk${i}.qcow2" 8G >/dev/null
+  done
+  if [[ -n "${INSTALL_CONF}" ]]; then
+    require_tool mkfs.vfat
+    require_tool mcopy
+    truncate -s 8M "${RUN_DIR}/conf.img"
+    mkfs.vfat -n MODERSERVER "${RUN_DIR}/conf.img" >/dev/null
+    mcopy -i "${RUN_DIR}/conf.img" "${INSTALL_CONF}" ::moderserver.conf
+  fi
 
   if [[ "${FIRMWARE}" == "uefi" ]]; then
     find_uefi_firmware
@@ -296,7 +319,19 @@ qemu_base_args() {
     QEMU_ARGS=("-enable-kvm" "-cpu" "host")
   fi
   QEMU_ARGS+=("-m" "4096" "-smp" "${smp_cpus}" "-display" "none")
-  QEMU_ARGS+=("-drive" "file=${VM_DISK},if=virtio,format=qcow2,cache=unsafe")
+  # The system disk is an SSD (rotation_rate=1); the bulk disks below are hard
+  # disks, as virtio disks report themselves
+  QEMU_ARGS+=("-device" "virtio-scsi-pci" "-device" "scsi-hd,drive=system,rotation_rate=1")
+  QEMU_ARGS+=("-drive" "file=${VM_DISK},if=none,id=system,format=qcow2,cache=unsafe")
+  local extra
+  for extra in "${RUN_DIR}"/bulk*.qcow2; do
+    if [[ -f "${extra}" ]]; then
+      QEMU_ARGS+=("-drive" "file=${extra},if=virtio,format=qcow2,cache=unsafe")
+    fi
+  done
+  if [[ -f "${RUN_DIR}/conf.img" ]]; then
+    QEMU_ARGS+=("-drive" "file=${RUN_DIR}/conf.img,if=virtio,format=raw,readonly=on")
+  fi
 
   if [[ "${FIRMWARE}" == "uefi" ]]; then
     QEMU_ARGS+=("-machine" "q35")
@@ -635,6 +670,25 @@ if [[ "${MODE}" == "reboot" ]]; then
   # shellcheck disable=SC1090
   source "${STATE_FILE}"
   power_off_vm
+  start_vm
+  wait_for_k8s_node
+  exit 0
+fi
+
+# The system disk is replaced by a blank one and ModerServer installed again;
+# the bulk disks stay as they are
+if [[ "${MODE}" == "reinstall" ]]; then
+  if [[ ! -f "${STATE_FILE}" ]]; then
+    log_error "No ModerServer QEMU machine to reinstall (start one with '$0 --daemon')."
+    exit 1
+  fi
+  # shellcheck disable=SC1090
+  source "${STATE_FILE}"
+  if [[ -n "$(vm_pid)" ]]; then
+    power_off_vm
+  fi
+  qemu-img create -f qcow2 "${VM_DISK}" 20G >/dev/null
+  install_vm
   start_vm
   wait_for_k8s_node
   exit 0

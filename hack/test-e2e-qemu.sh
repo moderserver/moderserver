@@ -19,6 +19,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 
+# The test machine has a hard disk besides its system disk, which the installer
+# must turn into bulk storage
+export VM_BULK_DISKS="${VM_BULK_DISKS:-1}"
+export EXPECTED_BULK_DISKS="${VM_BULK_DISKS}"
+
 use_test_cluster
 
 # The gateway publishes the node's ports 80/443, forwarded by QEMU to these host ports

@@ -169,4 +169,14 @@ if ! grep -q "hook prerouting" <<< "${FIREWALL_RULES}"; then
 fi
 echo "    [PASS] The host firewall drops inbound traffic by default and closes the cluster ranges."
 
+# 8. Verify the installer prepared the machine's hard disks as bulk storage
+if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
+  BULK_MOUNTS=$(on_node grep -c " /mnt/bulk/disk" /proc/mounts || true)
+  if [ "${BULK_MOUNTS}" != "${EXPECTED_BULK_DISKS}" ]; then
+    echo "FAIL: ${BULK_MOUNTS} bulk disks are mounted under /mnt/bulk (expected ${EXPECTED_BULK_DISKS})." >&2
+    exit 1
+  fi
+  echo "    [PASS] ${BULK_MOUNTS} hard disk(s) mounted as bulk storage."
+fi
+
 echo "--> [PASS] All security assertions passed."

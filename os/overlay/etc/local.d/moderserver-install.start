@@ -18,21 +18,37 @@
 # Runs once in the live environment booted from the installation media and
 # installs ModerServer on the machine's internal disk, entirely offline:
 #
-#   1. picks the target disk (never the installation media, never removable)
-#   2. installs Alpine Linux in "sys" mode (bootloader, kernel, root filesystem)
-#   3. configures the host and stages K3s, the platform images and the GitOps
+#   1. reads the optional installation configuration
+#   2. picks the system disk (never the installation media, never removable)
+#   3. installs Alpine Linux in "sys" mode (bootloader, kernel, root filesystem)
+#   4. prepares the hard disks as bulk storage, mounted under /mnt/bulk
+#   5. configures the host and stages K3s, the platform images and the GitOps
 #      bootstrap manifests (bootstrap/setup-host.sh)
-#   4. powers off, so the media can be removed before the first real boot
+#   6. powers off, so the media can be removed before the first real boot
 #
-# A blank single disk is installed without any question. Anything else (several
-# disks, existing data, an existing ModerServer) requires an explicit answer on
-# the console before a disk is erased.
+# Only blank disks are ever written without a question. The system goes on the
+# smallest blank SSD (the smallest blank disk when there is no SSD) and every
+# other blank hard disk becomes bulk storage. A bulk disk of a previous
+# installation is mounted again, never formatted. A disk holding anything else
+# is left untouched. When no blank disk can take the system, or ModerServer is
+# already installed, the console asks which disk to erase.
+#
+# Installation configuration (optional): a file named moderserver.conf on any
+# volume labelled MODERSERVER (a partition of the installation media or another
+# USB stick). It can set the values of /etc/moderserver/moderserver.conf
+# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN) and BULK_DISKS="none" to leave the
+# hard disks alone.
 
 set -eu
 
 INSTALL_LOG="/tmp/moderserver-install.log"
 TARGET="/mnt"
 ROOT_LABEL="moderserver-root"
+# Bulk disks are labelled moderbulk1, moderbulk2... and mounted at /mnt/bulk/disk<N>
+BULK_LABEL="moderbulk"
+CONF_LABEL="MODERSERVER"
+CONF_MOUNT="/tmp/moderserver-conf"
+CONF_FILE="${CONF_MOUNT}/moderserver.conf"
 
 # Progress goes to the screen and, when present, the first serial port
 say() {
@@ -85,7 +101,44 @@ if [ -e "/sys/class/block/${MEDIA_DISK}/partition" ]; then
   MEDIA_DISK="$(basename "$(readlink -f "/sys/class/block/${MEDIA_DISK}/..")")"
 fi
 
-# 2. Candidate disks: fixed disks other than the installation media
+# 2. Optional installation configuration
+CONF_DISK=""
+CONF_DEV="$(findfs "LABEL=${CONF_LABEL}" 2>/dev/null || true)"
+if [ -n "${CONF_DEV}" ]; then
+  mkdir -p "${CONF_MOUNT}"
+  mount -o ro "${CONF_DEV}" "${CONF_MOUNT}"
+  CONF_DISK="$(basename "${CONF_DEV}")"
+  if [ -e "/sys/class/block/${CONF_DISK}/partition" ]; then
+    CONF_DISK="$(basename "$(readlink -f "/sys/class/block/${CONF_DISK}/..")")"
+  fi
+  say "Installation configuration found on ${CONF_DEV}."
+fi
+
+# conf_value <key>: the value of KEY="value" in the installation configuration.
+# The file is read as data, never executed, and a value may only hold the
+# characters of a host name, a URL or a branch name.
+conf_value() {
+  [ -f "${CONF_FILE}" ] || return 0
+  value="$(sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "${CONF_FILE}" | tail -n 1)"
+  case "${value}" in
+    *[!A-Za-z0-9._:/@+-]*)
+      echo "Invalid value for $1 in the installation configuration: ${value}"
+      exit 1
+      ;;
+  esac
+  printf '%s' "${value}"
+}
+
+BULK_DISKS="$(conf_value BULK_DISKS)"
+case "${BULK_DISKS:=separate}" in
+  separate|none) ;;
+  *)
+    echo "Invalid BULK_DISKS in the installation configuration: ${BULK_DISKS} (separate or none)"
+    exit 1
+    ;;
+esac
+
+# 3. Candidate disks: fixed disks other than the installation media
 is_blank() {
   [ -z "$(blkid "/dev/$1" 2>/dev/null)" ] || return 1
   for partition in "/sys/block/$1/$1"*; do
@@ -102,6 +155,7 @@ for dev in /sys/block/*; do
     loop*|sr*|ram*|fd*|zram*|dm-*|md*|nbd*) continue ;;
   esac
   [ "${name}" = "${MEDIA_DISK}" ] && continue
+  [ "${name}" = "${CONF_DISK}" ] && continue
   [ -b "/dev/${name}" ] || continue
   [ "$(cat "${dev}/removable")" = "0" ] || continue
   [ "$(cat "${dev}/size")" -gt 0 ] || continue
@@ -114,12 +168,35 @@ if [ "${DISK_COUNT}" -eq 0 ]; then
   exit 1
 fi
 
+is_ssd() {
+  [ "$(cat "/sys/block/$1/queue/rotational")" = "0" ]
+}
+
+# The label of a bulk disk prepared by a previous installation, if it is one
+bulk_label() {
+  blkid "/dev/$1" 2>/dev/null | sed -n "s/.* LABEL=\"\(${BULK_LABEL}[0-9]*\)\".*/\1/p"
+}
+
+# The system disk: the smallest blank SSD, or the smallest blank disk
 DISK=""
-# shellcheck disable=SC2086
-set -- ${DISKS}
-if [ "${DISK_COUNT}" -eq 1 ] && is_blank "$1"; then
-  DISK="$1"
-else
+if ! blkid | grep -q "LABEL=\"${ROOT_LABEL}\""; then
+  DISK_SIZE=0
+  DISK_IS_SSD=false
+  for name in ${DISKS}; do
+    is_blank "${name}" || continue
+    size="$(cat "/sys/block/${name}/size")"
+    if is_ssd "${name}"; then ssd=true; else ssd=false; fi
+    if [ -z "${DISK}" ] ||
+      { [ "${ssd}" = "true" ] && [ "${DISK_IS_SSD}" = "false" ]; } ||
+      { [ "${ssd}" = "${DISK_IS_SSD}" ] && [ "${size}" -lt "${DISK_SIZE}" ]; }; then
+      DISK="${name}"
+      DISK_SIZE="${size}"
+      DISK_IS_SSD="${ssd}"
+    fi
+  done
+fi
+
+if [ -z "${DISK}" ]; then
   say ""
   if blkid | grep -q "LABEL=\"${ROOT_LABEL}\""; then
     say "ModerServer is already installed on this machine."
@@ -147,7 +224,7 @@ else
 fi
 DISK_DEV="/dev/${DISK}"
 
-# 3. Install the base system from the packages bundled on the media
+# 4. Install the base system from the packages bundled on the media
 say "Installing ModerServer on ${DISK_DEV} (this takes a few minutes)..."
 
 cat << EOF_REPOS > /etc/apk/repositories
@@ -163,7 +240,40 @@ KERNELOPTS="quiet console=ttyS0,115200 console=tty0" \
 MKFS_OPTS_ROOT="-L ${ROOT_LABEL}" \
   setup-disk -m sys -s 0 "${DISK_DEV}" < /dev/null
 
-# 4. Mount the installed system
+# 5. Bulk storage: every other blank hard disk gets one filesystem; the bulk
+# disks of a previous installation are kept as they are
+BULK_FSTAB=""
+if [ "${BULK_DISKS}" = "separate" ]; then
+  used_labels=""
+  for name in ${DISKS}; do
+    used_labels="${used_labels} $(bulk_label "${name}")"
+  done
+  for name in ${DISKS}; do
+    [ "${name}" = "${DISK}" ] && continue
+    label="$(bulk_label "${name}")"
+    if [ -n "${label}" ]; then
+      say "Keeping the bulk storage found on /dev/${name} (${label})."
+    elif is_blank "${name}" && ! is_ssd "${name}"; then
+      number=1
+      while echo "${used_labels}" | grep -qw "${BULK_LABEL}${number}"; do
+        number=$((number + 1))
+      done
+      label="${BULK_LABEL}${number}"
+      used_labels="${used_labels} ${label}"
+      say "Preparing /dev/${name} as bulk storage (${label})..."
+      mkfs.ext4 -q -m 0 -L "${label}" "/dev/${name}"
+    else
+      say "Leaving /dev/${name} untouched."
+      continue
+    fi
+    uuid="$(blkid "/dev/${name}" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')"
+    # nofail: the server still starts when a bulk disk is dead or removed
+    BULK_FSTAB="${BULK_FSTAB}UUID=${uuid} /mnt/bulk/disk${label#"${BULK_LABEL}"} ext4 nofail,noatime,nodev,nosuid,noexec 0 2
+"
+  done
+fi
+
+# 6. Mount the installed system
 mdev -s
 ROOT_DEV="$(blkid | awk -F: -v l="LABEL=\"${ROOT_LABEL}\"" 'index($0, l) {print $1; exit}')"
 if [ -z "${ROOT_DEV}" ]; then
@@ -181,10 +291,26 @@ mount -t proc none "${TARGET}/proc"
 mount --bind /dev "${TARGET}/dev"
 mount --bind /sys "${TARGET}/sys"
 
-# 5. The live environment's installer hook must not exist on the installed system
+# 7. The live environment's installer hook must not exist on the installed system
 rm -f "${TARGET}/etc/local.d/moderserver-install.start" "${TARGET}/etc/runlevels/default/local"
 
-# 6. Identity and networking: DHCP on every wired interface
+printf '%s' "${BULK_FSTAB}" | while read -r _ mountpoint _; do
+  mkdir -p "${TARGET}${mountpoint}"
+done
+printf '%s' "${BULK_FSTAB}" >> "${TARGET}/etc/fstab"
+
+# The node configuration: the defaults of the media, then the values of the
+# installation configuration
+mkdir -p "${TARGET}/etc/moderserver"
+cp "${PAYLOAD}/bootstrap/moderserver.conf" "${TARGET}/etc/moderserver/moderserver.conf"
+for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN; do
+  value="$(conf_value "${key}")"
+  if [ -n "${value}" ]; then
+    sed -i "s|^${key}=.*|${key}=\"${value}\"|" "${TARGET}/etc/moderserver/moderserver.conf"
+  fi
+done
+
+# 8. Identity and networking: DHCP on every wired interface
 echo "moderserver" > "${TARGET}/etc/hostname"
 cat << 'EOF_HOSTS' > "${TARGET}/etc/hosts"
 127.0.0.1	moderserver localhost
@@ -219,14 +345,14 @@ for service in networking hwclock seedrng; do
   fi
 done
 
-# 7. ModerServer host configuration, K3s, platform images and GitOps bootstrap
+# 9. ModerServer host configuration, K3s, platform images and GitOps bootstrap
 say "Configuring the ModerServer host..."
 sh "${PAYLOAD}/bootstrap/setup-host.sh" \
   --root "${TARGET}" \
   --offline-repo "${MEDIA}/apks" \
   --offline-repo "${PAYLOAD}/apks"
 
-# 8. The key that signed the media's package index is only trusted during installation
+# 10. The key that signed the media's package index is only trusted during installation
 rm -f "${TARGET}"/etc/apk/keys/moderserver-installer-*.rsa.pub
 
 cp "${INSTALL_LOG}" "${TARGET}/var/log/moderserver-install.log"
