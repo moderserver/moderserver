@@ -15,6 +15,9 @@ disable:
   - servicelb
   - gateway-api-crd
 
+# K3s rotates this file itself (50 MB per file, 3 compressed backups, 28 days)
+log: "/var/log/k3s.log"
+
 # Minimal footprint native CNI (VXLAN built-in to K3s binary, zero external CNI pods needed)
 flannel-backend: "vxlan"
 

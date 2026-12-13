@@ -18,8 +18,6 @@ description="K3s Kubernetes Distribution for ModerServer"
 supervisor="supervise-daemon"
 command="/usr/local/bin/k3s"
 command_args="server"
-output_log="/var/log/k3s.log"
-error_log="/var/log/k3s.log"
 
 depend() {
     need net cgroups

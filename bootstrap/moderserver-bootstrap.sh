@@ -100,6 +100,8 @@ done
 # Development only: hand the admin kubeconfig to the hypervisor over the serial
 # console so test tooling can reach the cluster without any login on the node.
 if [ "$(dev_option serial-kubeconfig)" = "true" ]; then
+  # The host firewall closes the API to the network; test tooling needs it.
+  nft add element inet moderserver open_ports '{ 6443 }'
   {
     echo "===BEGIN_MODERSERVER_KUBECONFIG==="
     cat "${KUBECONFIG_FILE}"

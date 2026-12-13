@@ -202,6 +202,10 @@ cp "${SCRIPT_DIR}/k3s-service" "${ROOT}/etc/init.d/k3s"
 cp "${SCRIPT_DIR}/moderserver-bootstrap-service" "${ROOT}/etc/init.d/moderserver-bootstrap"
 chmod 755 "${ROOT}/etc/init.d/k3s" "${ROOT}/etc/init.d/moderserver-bootstrap"
 
+# Host firewall: our rule set replaces the distribution's example
+cp "${SCRIPT_DIR}/firewall/nftables.nft" "${ROOT}/etc/nftables.nft"
+
+enable_service nftables boot
 enable_service cgroups boot
 enable_service zram-init boot
 enable_service acpid default

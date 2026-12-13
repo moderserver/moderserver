@@ -211,4 +211,17 @@ if ! grep -q "Encryption Status: Enabled" <<< "${ENCRYPTION_STATUS}"; then
 fi
 echo "    [PASS] Secrets are encrypted at rest."
 
+# 11. Verify the host firewall drops inbound traffic by default
+echo "    Checking host firewall..."
+FIREWALL_RULES=$(on_node nft list table inet moderserver 2>&1 || true)
+if ! grep -q "hook input priority.*policy drop" <<< "${FIREWALL_RULES}"; then
+  echo "FAIL: The node does not drop inbound traffic by default: ${FIREWALL_RULES}" >&2
+  exit 1
+fi
+if ! grep -q "hook prerouting" <<< "${FIREWALL_RULES}"; then
+  echo "FAIL: Pod and Service addresses are not closed to the network on the node." >&2
+  exit 1
+fi
+echo "    [PASS] The host firewall drops inbound traffic by default and closes the cluster ranges."
+
 echo "--> [PASS] All security assertions passed."

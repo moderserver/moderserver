@@ -1,0 +1,57 @@
+#!/usr/sbin/nft -f
+# ModerServer host firewall, loaded by the nftables service before the network
+# comes up. It lives in its own table: K3s keeps its rules in other tables and
+# neither side touches the other's. A packet dropped here stays dropped
+# whatever the K3s rules say.
+#
+# Nothing on the host is reachable from the network. Applications are served
+# by the gateway only: its ports 80 and 443 are forwarded to the gateway pod
+# and never reach the input chain.
+
+table inet moderserver
+delete table inet moderserver
+
+table inet moderserver {
+	# Host ports opened to the network. Empty on a physical machine; the
+	# development option serial-kubeconfig adds the Kubernetes API.
+	set open_ports {
+		type inet_service
+	}
+
+	chain input {
+		type filter hook input priority filter - 10; policy drop;
+
+		iifname "lo" accept
+		ct state { established, related } accept
+		icmp type echo-request accept
+		meta l4proto ipv6-icmp accept \
+		comment "IPv6 address configuration and neighbour discovery"
+		ip6 saddr fe80::/10 udp dport 546 accept \
+		comment "DHCPv6 replies"
+
+		iifname { "cni0", "flannel.1" } tcp dport { 6443, 10250 } accept \
+		comment "Pods reach the Kubernetes API and the kubelet (metrics-server)"
+
+		tcp dport @open_ports accept
+	}
+
+	# The node forwards packets, and K3s accepts forwarded traffic to pods.
+	# Pod and Service addresses are therefore only accepted from the pod
+	# interfaces, so a device on the home network cannot route to them around
+	# the gateway. This runs before the gateway's ports are redirected to its
+	# pod, while their packets are still addressed to the node.
+	chain prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+
+		ip daddr { 10.42.0.0/16, 10.43.0.0/16 } iifname != { "lo", "cni0", "flannel.1" } drop
+	}
+
+	# Packets for the pod network leave through the pod interfaces or not at
+	# all: before those interfaces exist they would follow the default route
+	# to the home network.
+	chain output {
+		type filter hook output priority filter; policy accept;
+
+		ip daddr 10.42.0.0/16 oifname != { "lo", "cni0", "flannel.1" } reject with icmp type net-unreachable
+	}
+}
