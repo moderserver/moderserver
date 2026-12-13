@@ -46,6 +46,8 @@ make test-conformance  # conformance suite on the platform components
 make test-e2e          # install on a virtual machine and run the end-to-end tests
 ```
 
+See [docs/maintaining.md](docs/maintaining.md) for maintenance tasks.
+
 ## License
 
 This repository is licensed under the [Apache 2.0 License](LICENSE).

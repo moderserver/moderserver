@@ -41,4 +41,7 @@ log_info "==> Step 7: Checking chart image references against built image tags..
 log_info "==> Step 8: Checking component CRDs against their upstream release..."
 "${HACK_DIR}/verify-crds.sh"
 
+log_info "==> Step 9: Checking what upstream deploys for each component is what its chart was ported from..."
+"${HACK_DIR}/verify-upstream.sh"
+
 log_pass "All core static verifications passed successfully."

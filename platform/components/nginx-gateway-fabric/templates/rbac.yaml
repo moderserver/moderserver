@@ -1,3 +1,9 @@
+# The permissions of the NGINX Gateway Fabric control plane, from the upstream
+# manifest, with one difference: upstream lets the control plane create the
+# data plane (Deployment, Service, ConfigMaps, Secrets, ...) in any namespace.
+# The only Gateway is in this namespace, so those write permissions are granted
+# here by a Role, and the ClusterRole only reads these kinds. The upstream rule
+# for ServiceMonitors is left out: there is no Prometheus operator.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -6,78 +12,68 @@ metadata:
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 rules:
-  # Data plane resources provisioned for the Gateway of this namespace
-  - apiGroups:
-      - ""
-    resources:
-      - secrets
-      - configmaps
-      - serviceaccounts
-      - services
-      - pods
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - update
-      - delete
-      - patch
-  - apiGroups:
-      - ""
-    resources:
-      - services/status
-    verbs:
-      - patch
-  - apiGroups:
-      - apps
-    resources:
-      - deployments
-      - daemonsets
-      - replicasets
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - update
-      - delete
-      - patch
-  - apiGroups:
-      - autoscaling
-    resources:
-      - horizontalpodautoscalers
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - update
-      - delete
-      - patch
-  - apiGroups:
-      - policy
-    resources:
-      - poddisruptionbudgets
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - update
-      - delete
-      - patch
-  - apiGroups:
-      - coordination.k8s.io
-    resources:
-      - leases
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - update
-      - delete
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  - configmaps
+  - serviceaccounts
+  - services
+  verbs:
+  - create
+  - update
+  - delete
+  - list
+  - get
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - services/status
+  verbs:
+  - patch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - daemonsets
+  verbs:
+  - create
+  - update
+  - delete
+  - list
+  - get
+  - watch
+- apiGroups:
+  - autoscaling
+  resources:
+  - horizontalpodautoscalers
+  verbs:
+  - create
+  - update
+  - delete
+  - list
+  - get
+  - watch
+- apiGroups:
+  - policy
+  resources:
+  - poddisruptionbudgets
+  verbs:
+  - create
+  - update
+  - delete
+  - list
+  - get
+  - watch
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - create
+  - get
+  - update
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -91,9 +87,9 @@ roleRef:
   kind: Role
   name: nginx-gateway
 subjects:
-  - kind: ServiceAccount
-    name: nginx-gateway
-    namespace: nginx-gateway
+- kind: ServiceAccount
+  name: nginx-gateway
+  namespace: nginx-gateway
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -102,136 +98,179 @@ metadata:
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 rules:
-  # NGINX data plane agents authenticate to the control plane with their
-  # ServiceAccount token, which the control plane validates
-  - apiGroups:
-      - authentication.k8s.io
-    resources:
-      - tokenreviews
-    verbs:
-      - create
-  - apiGroups:
-      - ""
-      - events.k8s.io
-    resources:
-      - events
-    verbs:
-      - create
-      - patch
-  - apiGroups:
-      - ""
-    resources:
-      - namespaces
-      - nodes
-      - pods
-      - services
-      - configmaps
-      - secrets
-      - serviceaccounts
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - apps
-    resources:
-      - deployments
-      - daemonsets
-      - replicasets
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - autoscaling
-    resources:
-      - horizontalpodautoscalers
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - policy
-    resources:
-      - poddisruptionbudgets
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - discovery.k8s.io
-    resources:
-      - endpointslices
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - apiextensions.k8s.io
-    resources:
-      - customresourcedefinitions
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - gateway.networking.k8s.io
-    resources:
-      - gatewayclasses
-      - gatewayclasses/status
-      - gateways
-      - gateways/status
-      - gateways/finalizers
-      - httproutes
-      - httproutes/status
-      - grpcroutes
-      - grpcroutes/status
-      - tlsroutes
-      - tlsroutes/status
-      - tcproutes
-      - tcproutes/status
-      - udproutes
-      - udproutes/status
-      - referencegrants
-      - backendtlspolicies
-      - backendtlspolicies/status
-      - listenersets
-      - listenersets/status
-    verbs:
-      - get
-      - list
-      - watch
-      - update
-      - patch
-      - create
-      - delete
-  - apiGroups:
-      - gateway.nginx.org
-    resources:
-      - nginxgateways
-      - nginxgateways/status
-      - nginxproxies
-      - nginxproxies/status
-      - snippetsfilters
-      - authenticationfilters
-      - externalloadbalancers
-      - accesspolicies
-      - clientsettingspolicies
-      - observabilitypolicies
-      - payloadprocessors
-      - proxysettingspolicies
-      - ratelimitpolicies
-      - snippetspolicies
-      - upstreamsettingspolicies
-      - wafpolicies
-    verbs:
-      - get
-      - list
-      - watch
-      - update
-      - patch
-      - create
-      - delete
+- apiGroups:
+  - ''
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - nodes
+  verbs:
+  - list
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - apiextensions.k8s.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - gatewayclasses
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - gatewayclasses/status
+  verbs:
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  - configmaps
+  - serviceaccounts
+  - services
+  verbs:
+  - list
+  - get
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - events.k8s.io
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - daemonsets
+  verbs:
+  - list
+  - get
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - autoscaling
+  resources:
+  - horizontalpodautoscalers
+  verbs:
+  - list
+  - get
+  - watch
+- apiGroups:
+  - policy
+  resources:
+  - poddisruptionbudgets
+  verbs:
+  - list
+  - get
+  - watch
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - gateways
+  - httproutes
+  - referencegrants
+  - grpcroutes
+  - backendtlspolicies
+  - tlsroutes
+  - listenersets
+  - tcproutes
+  - udproutes
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - httproutes/status
+  - gateways/status
+  - gateways/finalizers
+  - gatewayclasses/status
+  - grpcroutes/status
+  - backendtlspolicies/status
+  - tlsroutes/status
+  - listenersets/status
+  - tcproutes/status
+  - udproutes/status
+  verbs:
+  - update
+- apiGroups:
+  - gateway.nginx.org
+  resources:
+  - nginxgateways
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - gateway.nginx.org
+  resources:
+  - nginxproxies
+  - clientsettingspolicies
+  - observabilitypolicies
+  - upstreamsettingspolicies
+  - authenticationfilters
+  - proxysettingspolicies
+  - accesspolicies
+  - ratelimitpolicies
+  - wafpolicies
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - gateway.nginx.org
+  resources:
+  - nginxgateways/status
+  - clientsettingspolicies/status
+  - observabilitypolicies/status
+  - upstreamsettingspolicies/status
+  - authenticationfilters/status
+  - proxysettingspolicies/status
+  - accesspolicies/status
+  - ratelimitpolicies/status
+  - wafpolicies/status
+  verbs:
+  - update
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -244,6 +283,6 @@ roleRef:
   kind: ClusterRole
   name: nginx-gateway
 subjects:
-  - kind: ServiceAccount
-    name: nginx-gateway
-    namespace: nginx-gateway
+- kind: ServiceAccount
+  name: nginx-gateway
+  namespace: nginx-gateway

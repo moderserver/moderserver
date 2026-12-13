@@ -16,15 +16,11 @@ webhooks:
           - "v1"
         operations:
           - CREATE
-          - UPDATE
         resources:
           - "certificaterequests"
-          - "certificates"
-          - "issuers"
-          - "clusterissuers"
     admissionReviewVersions: ["v1"]
     matchPolicy: Equivalent
-    timeoutSeconds: 10
+    timeoutSeconds: 30
     failurePolicy: Fail
     sideEffects: None
     clientConfig:
@@ -44,6 +40,12 @@ metadata:
     cert-manager.io/inject-ca-from-secret: "cert-manager/cert-manager-webhook-ca"
 webhooks:
   - name: webhook.cert-manager.io
+    namespaceSelector:
+      matchExpressions:
+        - key: cert-manager.io/disable-validation
+          operator: NotIn
+          values:
+            - "true"
     rules:
       - apiGroups:
           - "cert-manager.io"
@@ -54,15 +56,10 @@ webhooks:
           - CREATE
           - UPDATE
         resources:
-          - "certificaterequests"
-          - "certificates"
-          - "issuers"
-          - "clusterissuers"
-          - "orders"
-          - "challenges"
+          - "*/*"
     admissionReviewVersions: ["v1"]
     matchPolicy: Equivalent
-    timeoutSeconds: 10
+    timeoutSeconds: 30
     failurePolicy: Fail
     sideEffects: None
     clientConfig:
