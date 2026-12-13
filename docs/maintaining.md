@@ -1,5 +1,16 @@
 # Maintaining ModerServer
 
+## Updating dependencies
+
+Every pinned version is tracked by Renovate (`.github/renovate.json`).
+
+1. Run `hack/run-renovate.sh` to list the available updates.
+2. Run `make update-all` to apply them, CRDs included.
+3. Run `make verify-all`. If a platform component changed, follow the section
+   below from step 2.
+4. Delete `_output/images` (the installer reuses the images it finds there),
+   then run `make build-all`, `make test-conformance` and `make test-e2e`.
+
 ## Updating a platform component
 
 The charts in `platform/components` are written by hand from what upstream

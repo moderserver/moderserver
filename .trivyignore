@@ -37,3 +37,6 @@ CVE-2026-78661 exp:2027-02-15
 
 # github.com/go-jose/go-jose/v4 v4.1.4 (fixed in v4.1.6) in cert-manager-controller
 CVE-2026-116587 exp:2027-02-15
+
+# github.com/go-openapi/swag v0.26.0 (fixed in 0.27.1) in the cert-manager binaries
+CVE-2026-85280 exp:2027-02-15

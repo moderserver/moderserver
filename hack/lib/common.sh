@@ -35,7 +35,7 @@ SHELLCHECK_VERSION="v0.12.0"
 SHELLCHECK_IMAGE="koalaman/shellcheck:${SHELLCHECK_VERSION}"
 
 # renovate: datasource=docker depName=renovate/renovate
-RENOVATE_VERSION="45.15.3"
+RENOVATE_VERSION="45.32.2"
 RENOVATE_IMAGE="renovate/renovate:${RENOVATE_VERSION}"
 
 # renovate: datasource=docker depName=alpine

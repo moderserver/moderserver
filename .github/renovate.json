@@ -28,6 +28,15 @@
       "automerge": false
     },
     {
+      "description": "A Flux release pins the version of each controller: they are updated together.",
+      "matchPackageNames": [
+        "fluxcd/flux2",
+        "ghcr.io/fluxcd/**"
+      ],
+      "groupName": "Flux",
+      "automerge": false
+    },
+    {
       "matchPackageNames": [
         "alpine"
       ],

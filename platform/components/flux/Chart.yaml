@@ -3,6 +3,7 @@ name: flux
 description: GitOps reconciliation of the ModerServer platform from Git
 type: application
 version: 0.1.0
+# renovate: datasource=github-releases depName=fluxcd/flux2
 appVersion: "v2.10.2"
 icon: https://raw.githubusercontent.com/fluxcd/website/main/static/img/flux-icon.svg
 dependencies:
