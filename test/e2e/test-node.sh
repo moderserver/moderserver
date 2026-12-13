@@ -61,7 +61,18 @@ if [ "${METRICS_OK}" != "true" ]; then
 fi
 echo "--> [PASS] Node metrics are served by metrics-server."
 
-# 5. The node pulls an image from the ModerServer registry. Every platform
+# 5. The whole platform fits in a small memory budget. Measured before any test
+# workload runs, so every pod counted here belongs to the platform.
+PLATFORM_MEMORY_BUDGET_MI=512
+PLATFORM_MEMORY_MI=$(kubectl top pod -A --no-headers | awk '{sub("Mi", "", $4); total += $4} END {print total + 0}')
+if [ "${PLATFORM_MEMORY_MI}" -eq 0 ] || [ "${PLATFORM_MEMORY_MI}" -gt "${PLATFORM_MEMORY_BUDGET_MI}" ]; then
+  echo "FAIL: the platform pods use ${PLATFORM_MEMORY_MI} Mi of memory (budget: ${PLATFORM_MEMORY_BUDGET_MI} Mi)." >&2
+  kubectl top pod -A --sort-by=memory >&2 || true
+  exit 1
+fi
+echo "--> [PASS] The platform pods use ${PLATFORM_MEMORY_MI} Mi of memory (budget: ${PLATFORM_MEMORY_BUDGET_MI} Mi)."
+
+# 6. The node pulls an image from the ModerServer registry. Every platform
 # image is pre-loaded by the installer, so nothing else exercises the path an
 # update takes: name resolution, TLS trust and an anonymous pull. The image is
 # an old published build, pinned by digest, that no installer contains.
