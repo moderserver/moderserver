@@ -60,3 +60,18 @@ if [ "${METRICS_OK}" != "true" ]; then
   exit 1
 fi
 echo "--> [PASS] Node metrics are served by metrics-server."
+
+# 5. The node pulls an image from the ModerServer registry. Every platform
+# image is pre-loaded by the installer, so nothing else exercises the path an
+# update takes: name resolution, TLS trust and an anonymous pull. The image is
+# an old published build, pinned by digest, that no installer contains.
+PULL_IMAGE="ghcr.io/moderserver/argocd-redis@sha256:ce315bff9ff31fc4d028abb22ff04ace72d2f8265482965d6a61ec3b6e8fc4a4"
+kubectl delete pod e2e-image-pull --ignore-not-found=true >/dev/null
+kubectl run e2e-image-pull --image="${PULL_IMAGE}" --restart=Never --command -- true >/dev/null 2>&1 || true
+if ! kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/e2e-image-pull --timeout=180s >/dev/null 2>&1; then
+  echo "FAIL: the node could not pull and run ${PULL_IMAGE}." >&2
+  kubectl describe pod e2e-image-pull >&2 || true
+  exit 1
+fi
+kubectl delete pod e2e-image-pull >/dev/null
+echo "--> [PASS] The node pulls an image from the ModerServer registry."

@@ -1,0 +1,4 @@
+# CIS benchmark checks that fail on a ModerServer node and are accepted.
+# One per line: the check number, then the reason.
+
+1.2.26 The API server has no --etcd-cafile: a single node keeps its state in SQLite, not etcd.

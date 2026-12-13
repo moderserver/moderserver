@@ -40,19 +40,7 @@ fi
 kubectl delete secret "${TEST_SECRET_NAME}" >/dev/null 2>&1
 echo "    [PASS] Secrets management verified."
 
-# 2. Verify Anonymous Authentication is strictly rejected (CIS 1.2.1 / 4.2.1)
-echo "    Checking unauthenticated anonymous access..."
-if kubectl --as=system:anonymous get pods -A >/dev/null 2>&1; then
-  echo "FAIL: Anonymous user was permitted to list pods." >&2
-  exit 1
-fi
-if kubectl --as=system:anonymous get secrets -A >/dev/null 2>&1; then
-  echo "FAIL: Anonymous user was permitted to read secrets." >&2
-  exit 1
-fi
-echo "    [PASS] Anonymous access rejected."
-
-# 3. Verify default ServiceAccount has no cluster permissions
+# 2. Verify default ServiceAccount has no cluster permissions
 echo "    Checking default ServiceAccount privilege restrictions..."
 if kubectl auth can-i create pods --as=system:serviceaccount:default:default >/dev/null 2>&1; then
   echo "FAIL: Default service account has unauthorized pod creation permissions." >&2
@@ -60,7 +48,7 @@ if kubectl auth can-i create pods --as=system:serviceaccount:default:default >/d
 fi
 echo "    [PASS] Default service account permissions properly restricted."
 
-# 4. Verify namespaces without Pod Security labels still enforce the baseline profile
+# 3. Verify namespaces without Pod Security labels still enforce the baseline profile
 echo "    Checking cluster-wide Pod Security defaults..."
 if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --privileged -- true >/dev/null 2>&1; then
   kubectl delete pod e2e-privileged-test --ignore-not-found=true >/dev/null 2>&1
@@ -69,7 +57,7 @@ if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --pri
 fi
 echo "    [PASS] Privileged pods are rejected by default."
 
-# 5. Verify platform credentials are generated per install, never shipped in Git
+# 4. Verify platform credentials are generated per install, never shipped in Git
 echo "    Checking Argo CD credentials are generated on the node..."
 REDIS_PASSWORD=$(kubectl get secret -n argocd argocd-redis -o jsonpath='{.data.auth}' | base64 -d)
 SERVER_KEY=$(kubectl get secret -n argocd argocd-secret -o jsonpath='{.data.server\.secretkey}' | base64 -d)
@@ -83,7 +71,7 @@ if grep -rqF -e "${REDIS_PASSWORD}" -e "${SERVER_KEY}" "$(cd "$(dirname "${BASH_
 fi
 echo "    [PASS] Argo CD credentials are unique to this install."
 
-# 6. Verify network isolation: an arbitrary pod cannot reach platform internals
+# 5. Verify network isolation: an arbitrary pod cannot reach platform internals
 echo "    Checking network isolation of platform services..."
 NP_POD="e2e-netpol-check"
 NP_SCRIPT='for t in argocd-redis.argocd:6379 argocd-server.argocd:80 argocd-repo-server.argocd:8081 moderserver-gateway-nginx.nginx-gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
@@ -112,7 +100,7 @@ if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
 fi
 echo "    [PASS] Platform internals are isolated; only the gateway is reachable."
 
-# 7. Verify platform pods cannot open connections they have no use for
+# 6. Verify platform pods cannot open connections they have no use for
 echo "    Checking egress isolation of platform services..."
 NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 # <namespace>/<deployment> <host>:<port>...: what each may (OPEN) or may not reach
@@ -176,20 +164,7 @@ if ! kubectl wait -n "${NODE_NAMESPACE}" --for=condition=Ready pod/node-shell --
   exit 1
 fi
 
-# 8. Verify the kubelet API refuses unauthenticated requests (CIS 4.2.1, 4.2.4)
-echo "    Checking kubelet API access..."
-if on_node nc -z -w 2 127.0.0.1 10255 2>/dev/null; then
-  echo "FAIL: The kubelet read-only port (10255) is open." >&2
-  exit 1
-fi
-KUBELET_ANSWER=$(on_node wget -q -O /dev/null --no-check-certificate https://127.0.0.1:10250/pods 2>&1 || true)
-if ! grep -q "401 Unauthorized" <<< "${KUBELET_ANSWER}"; then
-  echo "FAIL: The kubelet did not reject an unauthenticated request: ${KUBELET_ANSWER:-request accepted}" >&2
-  exit 1
-fi
-echo "    [PASS] Kubelet read-only port is closed and anonymous requests are rejected."
-
-# 9. Verify every kernel parameter of os/sysctl.d is in effect on the node
+# 7. Verify every kernel parameter of os/sysctl.d is in effect on the node
 echo "    Checking kernel parameters..."
 SYSCTL_EXPECTED=$(grep -vE '^[[:space:]]*(#|$)' "${CORE_ROOT}/os/sysctl.d/99-moderserver.conf" | sed -E 's/[[:space:]]*=[[:space:]]*/ = /')
 SYSCTL_KEYS=$(sed -E 's/ = .*//' <<< "${SYSCTL_EXPECTED}")
@@ -202,16 +177,7 @@ if [ "${SYSCTL_ACTUAL}" != "${SYSCTL_EXPECTED}" ]; then
 fi
 echo "    [PASS] All $(wc -l <<< "${SYSCTL_EXPECTED}") kernel parameters are in effect."
 
-# 10. Verify Secrets are encrypted at rest (CIS 1.2.27)
-echo "    Checking Secrets encryption at rest..."
-ENCRYPTION_STATUS=$(on_node k3s secrets-encrypt status 2>&1 || true)
-if ! grep -q "Encryption Status: Enabled" <<< "${ENCRYPTION_STATUS}"; then
-  echo "FAIL: Secrets encryption is not enabled: ${ENCRYPTION_STATUS}" >&2
-  exit 1
-fi
-echo "    [PASS] Secrets are encrypted at rest."
-
-# 11. Verify the host firewall drops inbound traffic by default
+# 8. Verify the host firewall drops inbound traffic by default
 echo "    Checking host firewall..."
 FIREWALL_RULES=$(on_node nft list table inet moderserver 2>&1 || true)
 if ! grep -q "hook input priority.*policy drop" <<< "${FIREWALL_RULES}"; then

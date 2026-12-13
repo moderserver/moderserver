@@ -35,6 +35,7 @@ kubelet-arg:
 kube-apiserver-arg:
   - "profiling=false"
   - "service-account-lookup=true"
+  - "service-account-extend-token-expiration=false"
   - "tls-min-version=VersionTLS12"
   - "enable-admission-plugins=NodeRestriction,PodSecurity"
   - "admission-control-config-file=/etc/rancher/k3s/pod-security.yaml"

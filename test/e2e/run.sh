@@ -54,6 +54,7 @@ log_info "=========================================================="
 log_info "  Stage 2: Kubelet & CIS Security Profile Assertions"
 log_info "=========================================================="
 "${SCRIPT_DIR}/test-security.sh"
+"${SCRIPT_DIR}/test-cis.sh"
 
 log_info "=========================================================="
 log_info "  Stage 3: Workload Isolation & DNS Assertions"
