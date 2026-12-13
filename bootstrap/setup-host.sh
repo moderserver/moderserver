@@ -167,11 +167,11 @@ else
 fi
 chmod 755 "${ROOT}/usr/local/bin/k3s"
 
-# 8. Pre-baked platform container images (imported by K3s at start)
+# 8. Pre-baked K3s and platform container images (imported by K3s at start)
 if [ -d "${SCRIPT_DIR}/images" ]; then
   echo "--> Staging pre-baked platform container images..."
   mkdir -p "${ROOT}/var/lib/rancher/k3s/agent/images"
-  cp "${SCRIPT_DIR}/images"/*.tar "${ROOT}/var/lib/rancher/k3s/agent/images/"
+  cp "${SCRIPT_DIR}/images"/*.tar* "${ROOT}/var/lib/rancher/k3s/agent/images/"
 fi
 
 # 9. Node configuration and GitOps bootstrap

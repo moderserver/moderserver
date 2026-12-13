@@ -73,6 +73,11 @@ fetch_verified "${BASE_ISO_URL}" "${BASE_ISO_URL}.sha256" "${BASE_ISO_NAME}" "${
 K3S_RELEASE_URL="https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}"
 K3S_BIN="${CACHE_DIR}/k3s-${K3S_VERSION}"
 fetch_verified "${K3S_RELEASE_URL}/k3s" "${K3S_RELEASE_URL}/sha256sum-amd64.txt" "k3s" "${K3S_BIN}"
+# The images of the workloads K3s itself runs (CoreDNS, metrics-server,
+# local-path-provisioner, pause): without them the first boot pulls from Docker Hub
+K3S_IMAGES_NAME="k3s-airgap-images-amd64.tar.zst"
+K3S_IMAGES="${CACHE_DIR}/k3s-${K3S_VERSION}-airgap-images-amd64.tar.zst"
+fetch_verified "${K3S_RELEASE_URL}/${K3S_IMAGES_NAME}" "${K3S_RELEASE_URL}/sha256sum-amd64.txt" "${K3S_IMAGES_NAME}" "${K3S_IMAGES}"
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
@@ -92,6 +97,7 @@ if [ -z "$(ls -A /output/images/*.tar 2>/dev/null)" ]; then
 fi
 mkdir -p "${PAYLOAD}/bootstrap/images" "${PAYLOAD}/bootstrap/manifests"
 cp /output/images/*.tar "${PAYLOAD}/bootstrap/images/"
+cp "${K3S_IMAGES}" "${PAYLOAD}/bootstrap/images/${K3S_IMAGES_NAME}"
 cp /output/manifests/argocd-crds.yaml /output/manifests/argocd.yaml "${PAYLOAD}/bootstrap/manifests/"
 
 # Packages the upstream image does not ship but an offline installation needs:
