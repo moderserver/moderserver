@@ -38,7 +38,8 @@ PORT_HTTPS="${PORT_HTTPS:-18443}"
 
 # bios (default) or uefi: firmware the virtual machine installs and boots with
 FIRMWARE="${FIRMWARE:-bios}"
-OVMF_DIR="${OVMF_DIR:-/usr/share/edk2/ovmf}"
+# Directory holding the UEFI firmware; searched in the usual locations when unset
+OVMF_DIR="${OVMF_DIR:-}"
 
 # Seconds to wait for the unattended installation and for a boot to reach K3s
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}"
@@ -190,12 +191,35 @@ prepare_vm_storage() {
   qemu-img create -f qcow2 "${VM_DISK}" 20G >/dev/null
 
   if [[ "${FIRMWARE}" == "uefi" ]]; then
-    if [[ ! -f "${OVMF_DIR}/OVMF_CODE_4M.qcow2" || ! -f "${OVMF_DIR}/OVMF_VARS_4M.qcow2" ]]; then
-      log_error "UEFI firmware (OVMF_CODE_4M.qcow2, OVMF_VARS_4M.qcow2) not found in ${OVMF_DIR}; set OVMF_DIR."
-      exit 1
-    fi
-    cp "${OVMF_DIR}/OVMF_VARS_4M.qcow2" "${RUN_DIR}/uefi-vars.qcow2"
+    find_uefi_firmware
+    cp "${OVMF_VARS}" "${RUN_DIR}/uefi-vars.${OVMF_FORMAT}"
   fi
+}
+
+# Locates the UEFI firmware and sets OVMF_CODE, OVMF_VARS and OVMF_FORMAT.
+# Fedora ships it as qcow2 images in /usr/share/edk2/ovmf, Debian and Ubuntu as
+# raw .fd images in /usr/share/OVMF.
+find_uefi_firmware() {
+  local dir extension
+  local -a dirs=(/usr/share/edk2/ovmf /usr/share/OVMF)
+  if [[ -n "${OVMF_DIR}" ]]; then
+    dirs=("${OVMF_DIR}")
+  fi
+  for dir in "${dirs[@]}"; do
+    for extension in qcow2 fd; do
+      if [[ -f "${dir}/OVMF_CODE_4M.${extension}" && -f "${dir}/OVMF_VARS_4M.${extension}" ]]; then
+        OVMF_CODE="${dir}/OVMF_CODE_4M.${extension}"
+        OVMF_VARS="${dir}/OVMF_VARS_4M.${extension}"
+        OVMF_FORMAT="qcow2"
+        if [[ "${extension}" == "fd" ]]; then
+          OVMF_FORMAT="raw"
+        fi
+        return 0
+      fi
+    done
+  done
+  log_error "UEFI firmware (OVMF_CODE_4M and OVMF_VARS_4M, as .qcow2 or .fd) not found in: ${dirs[*]}; set OVMF_DIR."
+  exit 1
 }
 
 # Snapshot the current working tree (committed or not) into the bare mirror, on
@@ -272,8 +296,9 @@ qemu_base_args() {
 
   if [[ "${FIRMWARE}" == "uefi" ]]; then
     QEMU_ARGS+=("-machine" "q35")
-    QEMU_ARGS+=("-drive" "if=pflash,format=qcow2,unit=0,readonly=on,file=${OVMF_DIR}/OVMF_CODE_4M.qcow2")
-    QEMU_ARGS+=("-drive" "if=pflash,format=qcow2,unit=1,file=${RUN_DIR}/uefi-vars.qcow2")
+    find_uefi_firmware
+    QEMU_ARGS+=("-drive" "if=pflash,format=${OVMF_FORMAT},unit=0,readonly=on,file=${OVMF_CODE}")
+    QEMU_ARGS+=("-drive" "if=pflash,format=${OVMF_FORMAT},unit=1,file=${RUN_DIR}/uefi-vars.${OVMF_FORMAT}")
   fi
 }
 
