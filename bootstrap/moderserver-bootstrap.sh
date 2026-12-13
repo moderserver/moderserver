@@ -16,20 +16,19 @@
 # ModerServer GitOps bootstrap, run at every boot by the moderserver-bootstrap
 # OpenRC service once K3s is started.
 #
-#   1. First boot only: installs Argo CD from the manifests shipped with the
-#      OS image. From then on Argo CD manages itself from Git and this script
-#      never touches it again, so the cluster has a single owner per resource.
-#   2. Every boot: applies the root Application (root-application.yaml) filled
-#      in with the values of /etc/moderserver/moderserver.conf.
+#   1. First boot only: installs Flux from the manifests shipped with the OS
+#      image. From then on Flux upgrades itself from Git and this script never
+#      touches it again, so the cluster has a single owner per resource.
+#   2. Every boot: applies the root configuration (root.yaml) filled in with
+#      the values of /etc/moderserver/moderserver.conf.
 
 set -eu
 
 CONF="/etc/moderserver/moderserver.conf"
 MANIFESTS_DIR="/usr/share/moderserver/bootstrap"
 STATE_DIR="/var/lib/moderserver"
-INSTALLED_MARKER="${STATE_DIR}/argocd-installed"
+INSTALLED_MARKER="${STATE_DIR}/flux-installed"
 KUBECONFIG_FILE="/etc/rancher/k3s/k3s.yaml"
-FIELD_MANAGER="argocd-controller"
 
 GITOPS_REPO_URL=""
 GITOPS_REVISION=""
@@ -56,15 +55,20 @@ dev_option() {
   done 2>/dev/null | sed -n "s/^moderserver\.dev\.$1=//p" | head -n 1
 }
 
+# apply <field manager> <kubectl apply arguments>
 apply() {
-  kubectl apply --server-side --force-conflicts --field-manager="${FIELD_MANAGER}" "$@"
+  manager="$1"
+  shift
+  kubectl apply --server-side --force-conflicts --field-manager="${manager}" "$@"
 }
 
-install_argocd() {
-  apply -f "${MANIFESTS_DIR}/argocd-crds.yaml" &&
+# Applied under the name helm-controller uses, so the release Flux then
+# installs from Git owns every field and can also remove one.
+install_flux() {
+  apply helm-controller -f "${MANIFESTS_DIR}/flux-crds.yaml" &&
     kubectl wait --for=condition=Established --timeout=120s \
-      crd/applications.argoproj.io crd/appprojects.argoproj.io &&
-    apply -f "${MANIFESTS_DIR}/argocd.yaml"
+      crd/gitrepositories.source.toolkit.fluxcd.io crd/helmreleases.helm.toolkit.fluxcd.io &&
+    apply helm-controller -f "${MANIFESTS_DIR}/flux.yaml"
 }
 
 # Escape a value for use as a sed replacement
@@ -72,12 +76,12 @@ sed_value() {
   printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
 }
 
-apply_root_application() {
+apply_root() {
   sed \
     -e "s|\${GITOPS_REPO_URL}|$(sed_value "${GITOPS_REPO_URL}")|g" \
     -e "s|\${GITOPS_REVISION}|$(sed_value "${GITOPS_REVISION}")|g" \
     -e "s|\${DOMAIN}|$(sed_value "${DOMAIN}")|g" \
-    "${MANIFESTS_DIR}/root-application.yaml" | apply -f -
+    "${MANIFESTS_DIR}/root.yaml" | apply moderserver-bootstrap -f -
 }
 
 DEV_REPO_URL="$(dev_option gitops-repo-url)"
@@ -111,17 +115,17 @@ fi
 
 mkdir -p "${STATE_DIR}"
 if [ ! -f "${INSTALLED_MARKER}" ]; then
-  log "First boot: installing Argo CD from the OS image..."
-  until install_argocd; do
-    log "Argo CD installation not complete yet, retrying..."
+  log "First boot: installing Flux from the OS image..."
+  until install_flux; do
+    log "Flux installation not complete yet, retrying..."
     sleep 5
   done
   touch "${INSTALLED_MARKER}"
-  log "Argo CD installed; it is now reconciled from Git."
+  log "Flux installed; it is now reconciled from Git."
 fi
 
-log "Applying root Application (${GITOPS_REPO_URL} @ ${GITOPS_REVISION})..."
-until apply_root_application; do
+log "Applying root configuration (${GITOPS_REPO_URL} @ ${GITOPS_REVISION})..."
+until apply_root; do
   sleep 5
 done
 log "GitOps bootstrap complete."

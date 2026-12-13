@@ -15,15 +15,23 @@
 
 set -euo pipefail
 
+# The test image is the one build-components.sh pre-loads on the node
+# (alpine:${ALPINE_VERSION}), pinned once in hack/lib/common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
+
 KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+TEST_IMAGE="alpine:${ALPINE_VERSION}"
 export KUBECONFIG
 
 # Where the node's ports 80/443 are reachable from the machine running the test
 GATEWAY_ADDRESS="${GATEWAY_ADDRESS:-127.0.0.1}"
 GATEWAY_HTTP_PORT="${GATEWAY_HTTP_PORT:-80}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
-# Host of an application routed through the gateway, as configured on the node
-HOST=$(kubectl get httproute -n argocd argocd-server -o jsonpath='{.spec.hostnames[0]}')
+# The platform serves no application by itself: the test routes one of its own,
+# under the domain the gateway certificate is issued for
+DOMAIN=$(kubectl get certificate -n nginx-gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[0]}')
+HOST="e2e.${DOMAIN#\*.}"
+APP_NAMESPACE="e2e-gateway"
 
 echo "--> [E2E] Verifying platform gateway routing and TLS..."
 
@@ -38,19 +46,70 @@ if [ "${DATA_PLANE_READY}" -lt 1 ]; then
 fi
 echo "    [PASS] Gateway is programmed and its data plane is running."
 
+trap 'kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
+kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true >/dev/null 2>&1
+kubectl create namespace "${APP_NAMESPACE}" >/dev/null
+kubectl apply -n "${APP_NAMESPACE}" -f - >/dev/null << EOF_APP
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app
+  labels: {app: e2e}
+spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: app
+      image: ${TEST_IMAGE}
+      command:
+        - sh
+        - -c
+        - |
+          while true; do
+            printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok' | nc -l -p 8080 >/dev/null
+          done
+      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+spec:
+  selector: {app: e2e}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app
+spec:
+  parentRefs:
+    - name: moderserver-gateway
+      namespace: nginx-gateway
+      sectionName: https
+  hostnames:
+    - ${HOST}
+  rules:
+    - backendRefs:
+        - name: app
+          port: 80
+EOF_APP
+
 # 2. HTTPS on the node's port 443 reaches an application through its HTTPRoute
 HTTPS_CODE=""
 for _ in $(seq 1 30); do
   HTTPS_CODE=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 \
     --resolve "${HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
-    "https://${HOST}:${GATEWAY_HTTPS_PORT}/healthz" || true)
+    "https://${HOST}:${GATEWAY_HTTPS_PORT}/" || true)
   if [ "${HTTPS_CODE}" = "200" ]; then
     break
   fi
   sleep 3
 done
 if [ "${HTTPS_CODE}" != "200" ]; then
-  echo "FAIL: https://${HOST}/healthz returned '${HTTPS_CODE}' through the gateway (expected 200)." >&2
+  echo "FAIL: https://${HOST}/ returned '${HTTPS_CODE}' through the gateway (expected 200)." >&2
   exit 1
 fi
 echo "    [PASS] https://${HOST} is served through the gateway on port 443."

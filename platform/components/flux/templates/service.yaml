@@ -1,0 +1,19 @@
+# helm-controller downloads the charts source-controller packaged from Git
+apiVersion: v1
+kind: Service
+metadata:
+  name: source-controller
+  namespace: flux-system
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: source-controller
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: flux-source-controller
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: http

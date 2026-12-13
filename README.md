@@ -30,9 +30,9 @@ make build-image   # build the installer ISO
 make run-qemu      # install it on a virtual disk and boot it
 ```
 
-Once the platform is ready, the GitOps dashboard is available at
-https://argocd.localhost:18443 (the certificate is issued by the server's own
-CA). Stop the machine with `Ctrl+C`.
+Once the platform is ready, `kubectl get helmreleases -n flux-system` lists its
+components (the kubeconfig is `_output/kubeconfig.yaml`). Stop the machine with
+`Ctrl+C`.
 
 The virtual machine follows a local mirror of the working tree, so platform
 changes can be tested without pushing.

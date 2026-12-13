@@ -47,10 +47,10 @@ BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
 
 MODE="interactive"
 LOCAL_DEV="${LOCAL_DEV:-true}"
-# The standard Git port: the only one, with SSH and HTTPS, that the Argo CD
-# repository server may reach outside the cluster
+# The mirror is served over HTTP, which Flux accepts, on the one port besides
+# SSH and HTTPS that its source-controller may reach outside the cluster
 GITOPS_MIRROR_PORT=9418
-GITOPS_MIRROR_URL="git://10.0.2.2:${GITOPS_MIRROR_PORT}/moderserver.git"
+GITOPS_MIRROR_URL="http://10.0.2.2:${GITOPS_MIRROR_PORT}/cgi-bin/git/moderserver.git"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -253,14 +253,18 @@ prepare_git_mirror() {
   local local_git_dir="${RUN_DIR}/git"
   mkdir -p "${local_git_dir}"
   git clone --bare "${CORE_ROOT}" "${local_git_dir}/moderserver.git" >/dev/null 2>&1
-  touch "${local_git_dir}/moderserver.git/git-daemon-export-ok"
   snapshot_working_tree
 
   docker rm -f moderserver-git-mirror >/dev/null 2>&1 || true
   docker run -d --name moderserver-git-mirror \
     --net=host \
     -v "${local_git_dir}":/git \
-    "alpine:${ALPINE_VERSION}" sh -c "apk add --no-cache git git-daemon >/dev/null 2>&1 && git config --global --add safe.directory '*' && exec git daemon --verbose --export-all --listen=127.0.0.1 --port=${GITOPS_MIRROR_PORT} --base-path=/git /git" >/dev/null
+    "alpine:${ALPINE_VERSION}" sh -c "
+      apk add --no-cache git git-daemon busybox-extras >/dev/null 2>&1
+      mkdir -p /www/cgi-bin
+      printf '#!/bin/sh\nexport GIT_PROJECT_ROOT=/git GIT_HTTP_EXPORT_ALL=1\nexec git -c safe.directory=* http-backend\n' > /www/cgi-bin/git
+      chmod +x /www/cgi-bin/git
+      exec httpd -f -p 127.0.0.1:${GITOPS_MIRROR_PORT} -h /www" >/dev/null
 
   log_info "Waiting for local GitOps mirror to become responsive on port ${GITOPS_MIRROR_PORT}..."
   local mirror_ready=false
@@ -488,51 +492,54 @@ wait_for_k8s_node() {
 wait_for_platform() {
   local kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}")
 
-  # 1. The node installs Argo CD from the OS image at first boot
-  log_info "Waiting for Argo CD to be installed and started by the node..."
+  # 1. The node installs Flux from the OS image at first boot
+  log_info "Waiting for Flux to be installed and started by the node..."
   local dep
-  for dep in argocd-redis argocd-repo-server argocd-application-controller; do
+  for dep in source-controller helm-controller; do
     for _ in $(seq 1 90); do
-      if "${kubectl[@]}" get deployment -n argocd "${dep}" >/dev/null 2>&1; then
+      if "${kubectl[@]}" get deployment -n flux-system "${dep}" >/dev/null 2>&1; then
         break
       fi
       sleep 2
     done
-    if ! "${kubectl[@]}" rollout status deployment -n argocd "${dep}" --timeout=180s; then
-      log_error "Argo CD deployment '${dep}' failed to reach ready state. This indicates an OS/bootstrap packaging defect."
-      "${kubectl[@]}" describe deployment -n argocd "${dep}" >&2 || true
-      "${kubectl[@]}" get pods -n argocd -o wide >&2 || true
+    if ! "${kubectl[@]}" rollout status deployment -n flux-system "${dep}" --timeout=180s; then
+      log_error "Flux deployment '${dep}' failed to reach ready state. This indicates an OS/bootstrap packaging defect."
+      "${kubectl[@]}" describe deployment -n flux-system "${dep}" >&2 || true
+      "${kubectl[@]}" get pods -n flux-system -o wide >&2 || true
       exit 1
     fi
   done
-  log_pass "Argo CD control plane deployments are ready."
+  log_pass "Flux controllers are ready."
 
-  # 2. Argo CD reconciles the root Application and every component it declares.
+  # 2. Flux reconciles the root release and every component it declares.
   #    The list of components comes from the cluster (platform/system), not from here.
-  log_info "Waiting for Argo CD to reconcile the platform applications..."
-  local states pending=""
+  log_info "Waiting for Flux to reconcile the platform releases..."
+  local head states pending=""
   for i in $(seq 1 240); do
-    states=$("${kubectl[@]}" get applications -n argocd \
-      -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}' 2>/dev/null || true)
-    pending=$(echo "${states}" | grep -v -e '=Synced/Healthy$' -e '^$' | tr '\n' ' ' || true)
-    # The root Application creates the others once it is synced
-    if grep -q '^root=Synced/Healthy$' <<< "${states}" && [[ "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
-      log_pass "All platform applications are synced and healthy in Argo CD: $(echo "${states}" | cut -d= -f1 | tr '\n' ' ')"
+    # A release is done when it is Ready for the Git revision the node follows now
+    head=$("${kubectl[@]}" get gitrepository -n flux-system moderserver -o jsonpath='{.status.artifact.revision}' 2>/dev/null || true)
+    states=$("${kubectl[@]}" get helmreleases -n flux-system \
+      -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}/{.status.lastAttemptedRevision}{"\n"}{end}' 2>/dev/null || true)
+    # (a chart from Git is versioned <version>+<first 12 characters of the commit>)
+    head="${head##*:}"
+    pending=$(echo "${states}" | grep -v -e "=True/.*+${head:0:12}\$" -e '^$' | cut -d= -f1 | tr '\n' ' ' || true)
+    # The root release creates the others once it is installed
+    if [[ -n "${head}" && "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
+      log_pass "All platform releases are ready in Flux: $(echo "${states}" | cut -d= -f1 | tr '\n' ' ')"
       break
     fi
     if (( i % 10 == 0 )); then
-      log_info "Sync in progress, waiting on: ${pending:-root application}..."
-      "${kubectl[@]}" annotate application -n argocd --all argocd.argoproj.io/refresh=hard --overwrite >/dev/null 2>&1 || true
+      log_info "Reconciliation in progress, waiting on: ${pending:-root release}..."
     fi
-    pending="${pending:-root application}"
+    pending="${pending:-root release}"
     sleep 2
   done
 
   if [[ -n "${pending}" ]]; then
-    log_error "Platform applications failed to reach Synced/Healthy state within timeout: ${pending}"
-    "${kubectl[@]}" get applications -n argocd -o yaml >&2 || true
-    "${kubectl[@]}" logs -n argocd -l app.kubernetes.io/component=application-controller --tail=50 >&2 || true
-    "${kubectl[@]}" logs -n argocd -l app.kubernetes.io/component=repo-server --tail=50 >&2 || true
+    log_error "Platform releases failed to become ready within timeout: ${pending}"
+    "${kubectl[@]}" get gitrepositories,helmcharts,helmreleases -n flux-system -o wide >&2 || true
+    "${kubectl[@]}" logs -n flux-system -l app.kubernetes.io/component=helm-controller --tail=50 >&2 || true
+    "${kubectl[@]}" logs -n flux-system -l app.kubernetes.io/component=source-controller --tail=50 >&2 || true
     "${kubectl[@]}" get pods -A >&2 || true
     exit 1
   fi
@@ -572,24 +579,17 @@ print_demo_banner() {
   echo ""
   echo -e "  ${COLOR_INFO}Kubernetes API:${COLOR_RESET}    https://localhost:${PORT_API}"
   echo -e "  ${COLOR_INFO}Gateway HTTPS:${COLOR_RESET}     port ${PORT_HTTPS} (HTTP on ${PORT_HTTP} only redirects to HTTPS)"
-  echo -e "  ${COLOR_INFO}Argo CD:${COLOR_RESET}           https://argocd.${DOMAIN}:${PORT_HTTPS}"
   echo -e "  ${COLOR_INFO}Kubeconfig:${COLOR_RESET}        ${KUBECONFIG_OUT}"
   echo ""
-  echo -e "  The gateway routes by hostname: open the application URL above, not"
-  echo -e "  https://localhost:${PORT_HTTPS} (which matches no application and answers 404)."
-  if [[ "${DOMAIN}" != "localhost" ]]; then
-    echo -e "  Make the application names resolve to this machine first:"
-    echo -e "    echo '127.0.0.1 argocd.${DOMAIN}' | sudo tee -a /etc/hosts"
-  fi
-  echo -e "  The certificate is issued by the server's own CA, so a browser warns once."
-  echo -e "  Argo CD admin password:"
-  echo -e "    kubectl get secret -n argocd argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
+  echo -e "  The gateway routes by hostname and no application is installed yet, so"
+  echo -e "  https://localhost:${PORT_HTTPS} answers 404. Its certificate is issued by the"
+  echo -e "  server's own CA."
   echo ""
   echo -e "  ${COLOR_INFO}How to connect:${COLOR_RESET}"
   echo -e "    export KUBECONFIG=${KUBECONFIG_OUT}"
   echo -e "    kubectl get nodes -o wide"
   echo -e "    kubectl get pods -A"
-  echo -e "    kubectl get applications -n argocd"
+  echo -e "    kubectl get helmreleases -n flux-system"
   echo ""
   echo -e "  ${COLOR_WARN}To shut down the cluster:${COLOR_RESET}"
   echo -e "    Press [Ctrl+C] in this terminal, or run: ./hack/run-qemu.sh --stop"
@@ -621,8 +621,9 @@ fi
 
 if [[ "${MODE}" == "sync" ]]; then
   snapshot_working_tree
-  kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate application -n argocd --all argocd.argoproj.io/refresh=hard --overwrite >/dev/null
-  log_pass "Working tree published to the GitOps mirror; Argo CD is reconciling it."
+  kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate gitrepository -n flux-system moderserver \
+    "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite >/dev/null
+  log_pass "Working tree published to the GitOps mirror; Flux is reconciling it."
   exit 0
 fi
 

@@ -1,0 +1,11 @@
+apiVersion: v2
+name: flux
+description: GitOps reconciliation of the ModerServer platform from Git
+type: application
+version: 0.1.0
+appVersion: "v2.10.2"
+icon: https://raw.githubusercontent.com/fluxcd/website/main/static/img/flux-icon.svg
+dependencies:
+  - name: common
+    version: 0.1.0
+    repository: "file://../../common"

@@ -20,6 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../hack/lib/common.sh"
 require_tool docker
 require_tool helm
+require_tool kubectl
 
 mkdir -p "${OUTPUT_DIR}"
 
@@ -28,19 +29,24 @@ if [ ! -d "${OUTPUT_DIR}/images" ] || [ -z "$(ls -A "${OUTPUT_DIR}/images" 2>/de
   "${CORE_ROOT}/hack/build-components.sh" --save-dir "${OUTPUT_DIR}/images"
 fi
 
-# Argo CD is the only component installed from the OS image: the node applies
+# Flux is the only component installed from the OS image: the node applies
 # these manifests once at first boot (bootstrap/moderserver-bootstrap.sh), then
-# Argo CD reconciles itself and every other component from Git.
+# Flux reconciles itself and every other component from Git.
 MANIFESTS_DIR="${OUTPUT_DIR}/manifests"
 rm -rf "${MANIFESTS_DIR}"
 mkdir -p "${MANIFESTS_DIR}"
 
-echo "--> Pre-rendering Argo CD bootstrap manifests..."
-cat "${CORE_ROOT}/platform/components/argocd/crds"/*.yaml > "${MANIFESTS_DIR}/argocd-crds.yaml"
+echo "--> Pre-rendering Flux bootstrap manifests..."
+cat "${CORE_ROOT}/platform/components/flux/crds"/*.yaml > "${MANIFESTS_DIR}/flux-crds.yaml"
 
-build_chart_dependencies "${CORE_ROOT}/platform/components/argocd"
-helm template argocd "${CORE_ROOT}/platform/components/argocd" \
-  --namespace argocd > "${MANIFESTS_DIR}/argocd.yaml"
+# The manifests carry the marks of a Helm release named "flux", so the release
+# Flux later installs from Git takes these resources over instead of failing
+# on resources that already exist.
+build_chart_dependencies "${CORE_ROOT}/platform/components/flux"
+helm template flux "${CORE_ROOT}/platform/components/flux" --namespace flux-system |
+  kubectl annotate --local -f - -o yaml \
+    meta.helm.sh/release-name=flux meta.helm.sh/release-namespace=flux-system \
+    > "${MANIFESTS_DIR}/flux.yaml"
 
 IMAGE_OUT="${OUTPUT_DIR}/moderserver-alpine-${ALPINE_VERSION}.iso"
 

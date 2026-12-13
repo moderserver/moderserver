@@ -65,7 +65,7 @@ echo "--> [PASS] Node metrics are served by metrics-server."
 # image is pre-loaded by the installer, so nothing else exercises the path an
 # update takes: name resolution, TLS trust and an anonymous pull. The image is
 # an old published build, pinned by digest, that no installer contains.
-PULL_IMAGE="ghcr.io/moderserver/argocd-redis@sha256:ce315bff9ff31fc4d028abb22ff04ace72d2f8265482965d6a61ec3b6e8fc4a4"
+PULL_IMAGE="ghcr.io/moderserver/system-upgrade-controller@sha256:a98bf9bbd6fcde5fc78e5c593d49c9b182460e54ddd6185fb51f0b33ec27c441"
 kubectl delete pod e2e-image-pull --ignore-not-found=true >/dev/null
 kubectl run e2e-image-pull --image="${PULL_IMAGE}" --restart=Never --command -- true >/dev/null 2>&1 || true
 if ! kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/e2e-image-pull --timeout=180s >/dev/null 2>&1; then

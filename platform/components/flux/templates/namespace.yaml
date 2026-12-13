@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: argocd
+  name: flux-system
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
     pod-security.kubernetes.io/enforce: restricted

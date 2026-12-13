@@ -27,7 +27,7 @@ Image registry shared by all ModerServer platform images
 
 {{/*
 Full image reference for a platform image.
-Usage: {{ include "common.images.ref" (dict "ctx" . "name" "argocd-server") }}
+Usage: {{ include "common.images.ref" (dict "ctx" . "name" "cert-manager-webhook") }}
 */}}
 {{- define "common.images.ref" -}}
 {{- printf "%s/%s:%s" (include "common.images.registry" .ctx) .name (include "common.images.tag" .ctx) -}}

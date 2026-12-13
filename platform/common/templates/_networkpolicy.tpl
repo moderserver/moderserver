@@ -2,7 +2,7 @@
 Default-deny policy for a namespace, in both directions, with DNS as the only
 flow allowed to every pod. Every other flow must then be granted by an explicit
 NetworkPolicy: on the receiving side for ingress, on the sending side for egress.
-Usage: {{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "argocd") }}
+Usage: {{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "cert-manager") }}
 */}}
 {{- define "common.networkpolicy.defaultDeny" -}}
 apiVersion: networking.k8s.io/v1
@@ -49,7 +49,7 @@ Allow the selected pods of a namespace to call the Kubernetes API server.
 The service address is translated to the node before policies apply, and the
 node address is not known to a chart: the API server port is allowed on any
 address.
-Usage: {{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "argocd" "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/component" "server"))) }}
+Usage: {{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "cert-manager" "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/component" "server"))) }}
 An empty podSelector (dict) selects every pod of the namespace.
 */}}
 {{- define "common.networkpolicy.allowAPIServer" -}}

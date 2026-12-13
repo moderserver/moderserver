@@ -57,24 +57,10 @@ if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --pri
 fi
 echo "    [PASS] Privileged pods are rejected by default."
 
-# 4. Verify platform credentials are generated per install, never shipped in Git
-echo "    Checking Argo CD credentials are generated on the node..."
-REDIS_PASSWORD=$(kubectl get secret -n argocd argocd-redis -o jsonpath='{.data.auth}' | base64 -d)
-SERVER_KEY=$(kubectl get secret -n argocd argocd-secret -o jsonpath='{.data.server\.secretkey}' | base64 -d)
-if [ "${#REDIS_PASSWORD}" -lt 16 ] || [ "${#SERVER_KEY}" -lt 16 ]; then
-  echo "FAIL: Argo CD Redis password or server secret key is missing or too short." >&2
-  exit 1
-fi
-if grep -rqF -e "${REDIS_PASSWORD}" -e "${SERVER_KEY}" "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/platform"; then
-  echo "FAIL: Argo CD credentials found in the platform sources." >&2
-  exit 1
-fi
-echo "    [PASS] Argo CD credentials are unique to this install."
-
-# 5. Verify network isolation: an arbitrary pod cannot reach platform internals
+# 4. Verify network isolation: an arbitrary pod cannot reach platform internals
 echo "    Checking network isolation of platform services..."
 NP_POD="e2e-netpol-check"
-NP_SCRIPT='for t in argocd-redis.argocd:6379 argocd-server.argocd:80 argocd-repo-server.argocd:8081 moderserver-gateway-nginx.nginx-gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
+NP_SCRIPT='for t in source-controller.flux-system:80 moderserver-gateway-nginx.nginx-gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
 kubectl delete pod "${NP_POD}" --ignore-not-found=true >/dev/null 2>&1
 kubectl run "${NP_POD}" \
   --image="${TEST_IMAGE}" \
@@ -89,9 +75,7 @@ if ! kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/"${NP_POD}" --t
 fi
 NP_RESULT=$(kubectl logs "${NP_POD}")
 kubectl delete pod "${NP_POD}" >/dev/null 2>&1
-EXPECTED_RESULT="BLOCKED argocd-redis.argocd:6379
-BLOCKED argocd-server.argocd:80
-BLOCKED argocd-repo-server.argocd:8081
+EXPECTED_RESULT="BLOCKED source-controller.flux-system:80
 OPEN moderserver-gateway-nginx.nginx-gateway:443"
 if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
   echo "FAIL: Unexpected network reachability from an unprivileged pod:" >&2
@@ -100,7 +84,7 @@ if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
 fi
 echo "    [PASS] Platform internals are isolated; only the gateway is reachable."
 
-# 6. Verify platform pods cannot open connections they have no use for
+# 5. Verify platform pods cannot open connections they have no use for
 echo "    Checking egress isolation of platform services..."
 NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 # <namespace>/<deployment> <host>:<port>...: what each may (OPEN) or may not reach
@@ -116,24 +100,19 @@ egress_of() {
   done
 }
 EGRESS_RESULT=$(
-  egress_of argocd/argocd-redis "${NODE_IP}:6443" "${NODE_IP}:10250"
-  egress_of argocd/argocd-repo-server "argocd-redis.argocd:6379" "${NODE_IP}:6443" "${NODE_IP}:10250"
-  egress_of argocd/argocd-server "argocd-redis.argocd:6379" "${NODE_IP}:6443" "${NODE_IP}:10250"
-  egress_of cert-manager/cert-manager "${NODE_IP}:6443" "${NODE_IP}:10250" "argocd-redis.argocd:6379"
-  egress_of nginx-gateway/moderserver-gateway-nginx "argocd-server.argocd:80" "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of flux-system/source-controller "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of flux-system/helm-controller "source-controller.flux-system:80" "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of cert-manager/cert-manager "${NODE_IP}:6443" "${NODE_IP}:10250" "source-controller.flux-system:80"
+  egress_of nginx-gateway/moderserver-gateway-nginx "${NODE_IP}:6443" "${NODE_IP}:10250"
 )
-EXPECTED_EGRESS="OPEN argocd/argocd-redis ${NODE_IP}:6443
-BLOCKED argocd/argocd-redis ${NODE_IP}:10250
-OPEN argocd/argocd-repo-server argocd-redis.argocd:6379
-BLOCKED argocd/argocd-repo-server ${NODE_IP}:6443
-BLOCKED argocd/argocd-repo-server ${NODE_IP}:10250
-OPEN argocd/argocd-server argocd-redis.argocd:6379
-OPEN argocd/argocd-server ${NODE_IP}:6443
-BLOCKED argocd/argocd-server ${NODE_IP}:10250
+EXPECTED_EGRESS="OPEN flux-system/source-controller ${NODE_IP}:6443
+BLOCKED flux-system/source-controller ${NODE_IP}:10250
+OPEN flux-system/helm-controller source-controller.flux-system:80
+OPEN flux-system/helm-controller ${NODE_IP}:6443
+BLOCKED flux-system/helm-controller ${NODE_IP}:10250
 OPEN cert-manager/cert-manager ${NODE_IP}:6443
 BLOCKED cert-manager/cert-manager ${NODE_IP}:10250
-BLOCKED cert-manager/cert-manager argocd-redis.argocd:6379
-OPEN nginx-gateway/moderserver-gateway-nginx argocd-server.argocd:80
+BLOCKED cert-manager/cert-manager source-controller.flux-system:80
 BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:6443
 BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:10250"
 if [ "${EGRESS_RESULT}" != "${EXPECTED_EGRESS}" ]; then
@@ -164,7 +143,7 @@ if ! kubectl wait -n "${NODE_NAMESPACE}" --for=condition=Ready pod/node-shell --
   exit 1
 fi
 
-# 7. Verify every kernel parameter of os/sysctl.d is in effect on the node
+# 6. Verify every kernel parameter of os/sysctl.d is in effect on the node
 echo "    Checking kernel parameters..."
 SYSCTL_EXPECTED=$(grep -vE '^[[:space:]]*(#|$)' "${CORE_ROOT}/os/sysctl.d/99-moderserver.conf" | sed -E 's/[[:space:]]*=[[:space:]]*/ = /')
 SYSCTL_KEYS=$(sed -E 's/ = .*//' <<< "${SYSCTL_EXPECTED}")
@@ -177,7 +156,7 @@ if [ "${SYSCTL_ACTUAL}" != "${SYSCTL_EXPECTED}" ]; then
 fi
 echo "    [PASS] All $(wc -l <<< "${SYSCTL_EXPECTED}") kernel parameters are in effect."
 
-# 8. Verify the host firewall drops inbound traffic by default
+# 7. Verify the host firewall drops inbound traffic by default
 echo "    Checking host firewall..."
 FIREWALL_RULES=$(on_node nft list table inet moderserver 2>&1 || true)
 if ! grep -q "hook input priority.*policy drop" <<< "${FIREWALL_RULES}"; then

@@ -1,0 +1,47 @@
+# ModerServer root GitOps configuration
+# Installed at /usr/share/moderserver/bootstrap/root.yaml
+#
+# The one piece of GitOps configuration that cannot come from Git: it says
+# which Git repository the node follows. moderserver-bootstrap applies it at
+# every boot, after replacing the ${...} placeholders with the values of
+# /etc/moderserver/moderserver.conf. Flux then reconciles every platform
+# component from platform/system in that repository.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: moderserver
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: "${GITOPS_REPO_URL}"
+  ref:
+    branch: "${GITOPS_REVISION}"
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  interval: 10m
+  releaseName: moderserver-platform
+  chart:
+    spec:
+      chart: ./platform/system
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: moderserver
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 30s
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 30s
+  driftDetection:
+    mode: enabled
+  values:
+    global:
+      domain: "${DOMAIN}"

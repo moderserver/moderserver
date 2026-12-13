@@ -6,17 +6,17 @@
 # These fire on controllers whose job requires the flagged permission.
 
 # KSV-0041: role can manage Secrets.
-# cert-manager stores issued certificates and keys in Secrets; Argo CD and the
-# gateway controller read and write the Secrets of the resources they manage.
+# cert-manager stores issued certificates and keys in Secrets; the gateway
+# controller reads and writes the Secrets of the resources it manages.
 KSV-0041
 
 # KSV-0044: role with wildcard verbs on wildcard resources.
-# The Argo CD application controller applies arbitrary manifests from Git and
-# is cluster-admin by design.
+# The Flux controllers hold every verb on every resource of their own API
+# groups (the upstream "crd-controller" role).
 KSV-0044
 
 # KSV-0046: role can manage all resources.
-# Same Argo CD application controller ClusterRole as KSV-0044.
+# Same Flux ClusterRole as KSV-0044.
 KSV-0046
 
 # KSV-0114: role can manage admission webhook configurations.

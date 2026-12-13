@@ -19,7 +19,7 @@
 
 # <component>|<upstream manifest URL, {v} is the appVersion>
 UPSTREAM_MANIFESTS=(
-  "argocd|https://raw.githubusercontent.com/argoproj/argo-cd/{v}/manifests/install.yaml"
+  "flux|https://github.com/fluxcd/flux2/releases/download/{v}/install.yaml"
   "cert-manager|https://github.com/cert-manager/cert-manager/releases/download/{v}/cert-manager.yaml"
   "nginx-gateway-fabric|https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v{v}/deploy/default/deploy.yaml"
   "system-upgrade-controller|https://github.com/rancher/system-upgrade-controller/releases/download/{v}/system-upgrade-controller.yaml"

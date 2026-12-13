@@ -1,0 +1,63 @@
+{{- /*
+One Flux HelmRelease per enabled platform component. The charts come from the
+GitRepository the node follows, which the host bootstrap declares
+(bootstrap/root.yaml) together with the release of this chart.
+*/ -}}
+{{- range $key, $config := .Values.components }}
+{{- if $config.enabled }}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: {{ $key }}
+  namespace: flux-system
+  labels:
+    {{- include "common.labels.standard" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $key }}
+spec:
+  interval: 10m
+  releaseName: {{ $key }}
+  targetNamespace: {{ $config.namespace }}
+  storageNamespace: flux-system
+  chart:
+    spec:
+      chart: ./{{ $config.path }}
+      # A new chart is packaged whenever the Git revision changes, not only
+      # when the chart version does
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: moderserver
+  {{- $dependencies := list }}
+  {{- range $config.dependsOn }}
+  {{- if (index $.Values.components .).enabled }}
+  {{- $dependencies = append $dependencies . }}
+  {{- end }}
+  {{- end }}
+  {{- with $dependencies }}
+  dependsOn:
+    {{- range . }}
+    - name: {{ . }}
+    {{- end }}
+  {{- end }}
+  # An installation can fail transiently while a dependency is still starting
+  # (admission webhooks, freshly registered CRDs): retry instead of removing
+  # what was installed.
+  install:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 30s
+  upgrade:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 30s
+  # Manual changes to what a chart deployed are reverted
+  driftDetection:
+    mode: enabled
+  values:
+    global:
+      {{- toYaml $.Values.global | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,100 @@
+{{- /*
+The two Flux controllers the platform needs, as in the upstream manifest.
+Left out: --events-addr (no notification-controller is deployed).
+*/ -}}
+{{- $controllers := dict
+  "source-controller" (dict "args" (list "--storage-path=/data" "--storage-adv-addr=source-controller.flux-system.svc.cluster.local.") "volumes" (list "data" "tmp") "cpu" "200m")
+  "helm-controller" (dict "args" (list) "volumes" (list "tmp") "cpu" "500m")
+}}
+{{- range $controller, $config := $controllers }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $controller }}
+  namespace: flux-system
+  labels:
+    {{- include "common.labels.standard" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $controller }}
+spec:
+  replicas: 1
+  {{- if eq $controller "source-controller" }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flux-{{ $controller }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flux-{{ $controller }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: {{ $controller }}
+    spec:
+      serviceAccountName: {{ $controller }}
+      terminationGracePeriodSeconds: {{ eq $controller "helm-controller" | ternary 600 10 }}
+      securityContext:
+        {{- include "common.security.pod" (dict) | nindent 8 }}
+      containers:
+        - name: manager
+          image: {{ include "common.images.ref" (dict "ctx" $ "name" (printf "flux-%s" $controller)) | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --watch-all-namespaces
+            - --log-level=info
+            - --log-encoding=json
+            - --enable-leader-election
+            {{- range $config.args }}
+            - {{ . }}
+            {{- end }}
+          env:
+            - name: RUNTIME_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  containerName: manager
+                  resource: limits.memory
+          ports:
+            {{- if eq $controller "source-controller" }}
+            - name: http
+              containerPort: 9090
+              protocol: TCP
+            {{- end }}
+            - name: healthz
+              containerPort: 9440
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: healthz
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: healthz
+          securityContext:
+            {{- include "common.security.container" (dict) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: {{ $config.cpu }}
+              memory: 256Mi
+          volumeMounts:
+            {{- range $config.volumes }}
+            - name: {{ . }}
+              mountPath: /{{ . }}
+            {{- end }}
+      volumes:
+        {{- range $config.volumes }}
+        - name: {{ . }}
+          emptyDir:
+            sizeLimit: 256Mi
+        {{- end }}
+      {{- include "common.scheduling.controlPlane" $ | nindent 6 }}
+{{- end }}

@@ -98,7 +98,7 @@ fi
 mkdir -p "${PAYLOAD}/bootstrap/images" "${PAYLOAD}/bootstrap/manifests"
 cp /output/images/*.tar "${PAYLOAD}/bootstrap/images/"
 cp "${K3S_IMAGES}" "${PAYLOAD}/bootstrap/images/${K3S_IMAGES_NAME}"
-cp /output/manifests/argocd-crds.yaml /output/manifests/argocd.yaml "${PAYLOAD}/bootstrap/manifests/"
+cp /output/manifests/flux-crds.yaml /output/manifests/flux.yaml "${PAYLOAD}/bootstrap/manifests/"
 
 # Packages the upstream image does not ship but an offline installation needs:
 # the installed kernel, both bootloaders (BIOS and UEFI) and the host packages.
