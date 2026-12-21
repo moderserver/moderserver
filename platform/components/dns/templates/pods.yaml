@@ -1,0 +1,14 @@
+# Inside the cluster, the names of the applications are the gateway: an
+# application reaches another one (the login page, for instance) under the
+# same name as the devices of the home. K3s reads this ConfigMap into the DNS
+# server of the pods.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+data:
+  moderserver.override: |
+    rewrite name regex (.*\.)?{{ include "dns.domain" . | replace "." "\\." }}\.$ moderserver-gateway-nginx.nginx-gateway.svc.cluster.local answer auto

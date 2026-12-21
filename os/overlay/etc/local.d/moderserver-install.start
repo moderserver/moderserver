@@ -36,7 +36,8 @@
 # Installation configuration (optional): a file named moderserver.conf on any
 # volume labelled MODERSERVER (a partition of the installation media or another
 # USB stick). It can set the values of /etc/moderserver/moderserver.conf
-# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN, CLUSTER_TOKEN, CLUSTER_SERVER),
+# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN, ADMIN_PASSWORD, CLUSTER_TOKEN,
+# CLUSTER_SERVER),
 # HOSTNAME, and BULK_DISKS="none" to leave the hard disks alone.
 
 set -eu
@@ -122,7 +123,7 @@ conf_value() {
   value="$(sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "${CONF_FILE}" | tail -n 1)"
   case "${value}" in
     *[!A-Za-z0-9._:/@+-]*)
-      echo "Invalid value for $1 in the installation configuration: ${value}"
+      echo "Invalid value for $1 in the installation configuration (letters, digits and ._:/@+- only)"
       exit 1
       ;;
   esac
@@ -303,7 +304,7 @@ printf '%s' "${BULK_FSTAB}" >> "${TARGET}/etc/fstab"
 # installation configuration
 mkdir -p "${TARGET}/etc/moderserver"
 cp "${PAYLOAD}/bootstrap/moderserver.conf" "${TARGET}/etc/moderserver/moderserver.conf"
-for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN CLUSTER_TOKEN CLUSTER_SERVER; do
+for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN ADMIN_PASSWORD CLUSTER_TOKEN CLUSTER_SERVER; do
   value="$(conf_value "${key}")"
   if [ -n "${value}" ]; then
     sed -i "s|^${key}=.*|${key}=\"${value}\"|" "${TARGET}/etc/moderserver/moderserver.conf"

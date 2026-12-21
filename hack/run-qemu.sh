@@ -151,7 +151,6 @@ while [[ $# -gt 0 ]]; do
       echo ""
       echo "Environment:"
       echo "  FIRMWARE=bios|uefi  Firmware to install and boot with (default: bios)"
-      echo "  DEV_DOMAIN=<domain> Domain applications are served under in --dev mode (default: localhost)"
       exit 0
       ;;
     *)
@@ -164,12 +163,6 @@ done
 # Revision the node follows (and therefore the branch the local mirror must serve)
 GITOPS_REVISION=$(sed -n 's/^GITOPS_REVISION="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
 DOMAIN=$(sed -n 's/^DOMAIN="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
-# In --dev mode applications are served under *.localhost, which browsers and
-# curl resolve to this machine on their own: no DNS or /etc/hosts change needed.
-DEV_DOMAIN="${DEV_DOMAIN:-localhost}"
-if [[ "${LOCAL_DEV}" == "true" ]]; then
-  DOMAIN="${DEV_DOMAIN}"
-fi
 
 vm_pid() {
   local pid=""
@@ -432,7 +425,6 @@ start_vm() {
   local dev_options="value=moderserver.dev.serial-kubeconfig=true"
   if [[ "${LOCAL_DEV}" == "true" ]]; then
     dev_options+=",value=moderserver.dev.gitops-repo-url=${GITOPS_MIRROR_URL}"
-    dev_options+=",value=moderserver.dev.domain=${DEV_DOMAIN}"
   fi
 
   local netdev="user,id=net0,hostfwd=tcp:127.0.0.1:${PORT_API}-:6443,hostfwd=tcp:127.0.0.1:${PORT_HTTP}-:80,hostfwd=tcp:127.0.0.1:${PORT_HTTPS}-:443"

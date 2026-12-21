@@ -1,0 +1,83 @@
+{{- $domain := include "authelia.domain" . }}
+# A Secret although it holds no secret itself: the configuration names where
+# the secrets are, and scanners refuse such words in a ConfigMap.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+stringData:
+  configuration.yml: |
+    # The secrets are generated at the first start (setup.sh below) and read
+    # from their files on the data volume
+    server:
+      address: 'tcp://:9091'
+    identity_validation:
+      reset_password:
+        jwt_secret: '{{ "{{" }} secret "/data/secrets/reset" }}'
+    log:
+      level: info
+    # The node keeps its clock with chrony; the pod reaches nothing outside
+    ntp:
+      disable_startup_check: true
+    authentication_backend:
+      file:
+        path: /data/users.yml
+        # Checking a password takes this much memory at every login: 19 MiB
+        # (the OWASP minimum for argon2id) keeps a home server within its
+        # budget, where the default takes 64 MiB
+        password:
+          algorithm: argon2
+          argon2:
+            variant: argon2id
+            memory: 19456
+            iterations: 2
+            parallelism: 1
+    access_control:
+      # Password only until the server can send email: registering a second
+      # factor needs a one-time code that only email can deliver to the owner
+      default_policy: one_factor
+    session:
+      secret: '{{ "{{" }} secret "/data/secrets/session" }}'
+      cookies:
+        - domain: {{ $domain | quote }}
+          authelia_url: {{ printf "https://auth.%s" $domain | quote }}
+    storage:
+      encryption_key: '{{ "{{" }} secret "/data/secrets/storage" }}'
+      local:
+        path: /data/db.sqlite3
+    # No email server: one-time codes are written to this file
+    notifier:
+      filesystem:
+        filename: /data/notification.txt
+  # First start only: the secrets and the first user, kept on the data volume
+  setup.sh: |
+    set -eu
+    umask 077
+    mkdir -p /data/secrets
+    for secret in session storage reset; do
+      [ -s "/data/secrets/${secret}" ] ||
+        authelia crypto rand --length 64 --charset alphanumeric --file "/data/secrets/${secret}" >/dev/null
+    done
+    if [ ! -s /data/users.yml ]; then
+      password="${ADMIN_PASSWORD:-}"
+      if [ -z "${password}" ]; then
+        # Never in the log, which is kept on the node and may be collected
+        password="$(authelia crypto rand --length 20 --charset alphanumeric | sed 's/^Random Value: //')"
+        echo "${password}" > /data/first-password
+        echo "No password was given at installation: a random one is in /data/first-password."
+      fi
+      digest="$(authelia crypto hash generate argon2 --memory 19456 --iterations 2 --parallelism 1 --password "${password}" | sed 's/^Digest: //')"
+      {
+        echo "users:"
+        echo "  admin:"
+        echo "    displayname: Admin"
+        echo "    password: '${digest}'"
+        echo "    email: {{ printf "admin@%s" $domain }}"
+        echo "    groups:"
+        echo "      - admins"
+      } > /data/users.yml
+      echo "First user created: admin."
+    fi

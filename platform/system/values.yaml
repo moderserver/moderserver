@@ -45,6 +45,16 @@ components:
     path: platform/components/dns
     namespace: dns
 
+  # Single sign-on for the applications
+  authelia:
+    enabled: true
+    path: platform/components/authelia
+    namespace: auth
+    # The password of the first user, set at installation
+    valuesFrom: moderserver-owner
+    dependsOn:
+      - nginx-gateway-fabric
+
   system-upgrade-controller:
     enabled: true
     path: platform/components/system-upgrade-controller

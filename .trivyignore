@@ -45,3 +45,22 @@ CVE-2026-116587 exp:2027-02-15
 
 # github.com/go-openapi/swag v0.26.0 (fixed in 0.27.1) in the cert-manager binaries
 CVE-2026-85280 exp:2027-02-15
+
+# ModerServer repackages the upstream Authelia v4.39.28 binary, built with
+# Go 1.27.1; these are fixed by an Authelia release built with a newer Go and
+# newer dependencies, not by this repo. Authelia is only reached through the
+# gateway.
+
+# Go standard library 1.27.1 (fixed in 1.27.5) in the Authelia binary
+CVE-2026-111943 exp:2027-02-15
+CVE-2026-78667 exp:2027-02-15
+CVE-2026-78669 exp:2027-02-15
+CVE-2026-97031 exp:2027-02-15
+CVE-2026-97044 exp:2027-02-15
+CVE-2026-97048 exp:2027-02-15
+CVE-2026-97049 exp:2027-02-15
+CVE-2026-97050 exp:2027-02-15
+CVE-2026-97053 exp:2027-02-15
+
+# github.com/klauspost/compress v1.20.0 (fixed in 1.20.2) in the Authelia binary
+CVE-2026-116591 exp:2027-02-15

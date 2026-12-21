@@ -145,7 +145,28 @@ case "${HTTP_RESULT}" in
 esac
 echo "    [PASS] Plain HTTP on port 80 redirects to HTTPS."
 
-# 5. The data plane can be updated: its pod holds the node's ports 80 and 443,
+# 5. The login page accepts the first user with the password set at
+# installation, and no other
+ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD="\(.*\)"$/\1/p' "${INSTALL_CONF:-/dev/null}")"
+if [ -n "${ADMIN_PASSWORD}" ]; then
+  AUTH_HOST="auth.${DOMAIN}"
+  login() {
+    curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert "${ROOT_CA}" \
+      --resolve "${AUTH_HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
+      -H 'Content-Type: application/json' \
+      -d "{\"username\":\"admin\",\"password\":\"$1\",\"keepMeLoggedIn\":false}" \
+      "https://${AUTH_HOST}:${GATEWAY_HTTPS_PORT}/api/firstfactor" || true
+  }
+  LOGIN_CODE="$(login "${ADMIN_PASSWORD}")"
+  REFUSED_CODE="$(login "not-the-password")"
+  if [ "${LOGIN_CODE}" != "200" ] || [ "${REFUSED_CODE}" != "401" ]; then
+    echo "FAIL: https://${AUTH_HOST} returned '${LOGIN_CODE}' for the password set at installation and '${REFUSED_CODE}' for another (expected 200 and 401)." >&2
+    exit 1
+  fi
+  echo "    [PASS] The first user logs in on https://${AUTH_HOST} with the password set at installation."
+fi
+
+# 6. The data plane can be updated: its pod holds the node's ports 80 and 443,
 # so a rollout only completes if the old pod is stopped before the new one starts
 DATA_PLANE=$(kubectl get deployment -n nginx-gateway -l gateway.networking.k8s.io/gateway-name=moderserver-gateway -o name)
 kubectl rollout restart -n nginx-gateway "${DATA_PLANE}" >/dev/null

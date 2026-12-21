@@ -1,0 +1,27 @@
+{{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "auth") }}
+---
+# Only the gateway reaches the login page; Authelia itself calls nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nginx-gateway
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: moderserver-gateway
+      ports:
+        - protocol: TCP
+          port: 9091

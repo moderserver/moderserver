@@ -33,6 +33,7 @@ KUBECONFIG_FILE="/etc/rancher/k3s/k3s.yaml"
 GITOPS_REPO_URL=""
 GITOPS_REVISION=""
 DOMAIN=""
+ADMIN_PASSWORD=""
 # shellcheck disable=SC1090
 . "${CONF}"
 
@@ -84,16 +85,18 @@ apply_root() {
     "${MANIFESTS_DIR}/root.yaml" | apply moderserver-bootstrap -f -
 }
 
+# What the owner chose at installation and Git cannot hold: a Secret that the
+# components concerned read as values (valuesFrom in platform/system).
+apply_owner_values() {
+  kubectl create secret generic moderserver-owner --namespace flux-system \
+    --from-literal=values.yaml="adminPassword: \"${ADMIN_PASSWORD}\"" \
+    --dry-run=client -o yaml | apply moderserver-bootstrap -f -
+}
+
 DEV_REPO_URL="$(dev_option gitops-repo-url)"
 if [ -n "${DEV_REPO_URL}" ]; then
   log "Development override: following GitOps repository ${DEV_REPO_URL}"
   GITOPS_REPO_URL="${DEV_REPO_URL}"
-fi
-
-DEV_DOMAIN="$(dev_option domain)"
-if [ -n "${DEV_DOMAIN}" ]; then
-  log "Development override: serving applications under ${DEV_DOMAIN}"
-  DOMAIN="${DEV_DOMAIN}"
 fi
 
 log "Waiting for the Kubernetes API..."
@@ -125,7 +128,7 @@ if [ ! -f "${INSTALLED_MARKER}" ]; then
 fi
 
 log "Applying root configuration (${GITOPS_REPO_URL} @ ${GITOPS_REVISION})..."
-until apply_root; do
+until apply_owner_values && apply_root; do
   sleep 5
 done
 log "GitOps bootstrap complete."

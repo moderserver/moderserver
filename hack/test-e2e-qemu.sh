@@ -23,8 +23,9 @@ source "${SCRIPT_DIR}/lib/common.sh"
 # must turn into bulk storage
 export VM_BULK_DISKS="${VM_BULK_DISKS:-1}"
 export EXPECTED_BULK_DISKS="${VM_BULK_DISKS}"
-# The domain of a real installation
-export DEV_DOMAIN="${DEV_DOMAIN:-moderserver.home.arpa}"
+
+# The test machine is installed with a configuration, as an owner would
+export INSTALL_CONF="${INSTALL_CONF:-${CORE_ROOT}/test/e2e/moderserver.conf}"
 
 use_test_cluster
 

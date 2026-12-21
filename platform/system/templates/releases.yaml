@@ -59,5 +59,13 @@ spec:
   values:
     global:
       {{- toYaml $.Values.global | nindent 6 }}
+  {{- with $config.valuesFrom }}
+  # Values the owner chose at installation, which the host bootstrap keeps in
+  # a Secret (bootstrap/moderserver-bootstrap.sh)
+  valuesFrom:
+    - kind: Secret
+      name: {{ . }}
+      optional: true
+  {{- end }}
 {{- end }}
 {{- end }}

@@ -1,0 +1,104 @@
+{{- $image := include "common.images.ref" (dict "ctx" . "name" "authelia") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One pod at a time uses the data volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.standard" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum | trunc 16 | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "common.security.pod" (dict) | nindent 8 }}
+      initContainers:
+        - name: setup
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - /config/setup.sh
+          {{- if .Values.adminPassword }}
+          env:
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}-first-user
+                  key: password
+          {{- end }}
+          securityContext:
+            {{- include "common.security.container" (dict) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+      containers:
+        - name: authelia
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config
+            - /config/configuration.yml
+            # The configuration reads its secrets from files
+            - --config.experimental.filters
+            - template
+          ports:
+            - name: http
+              containerPort: 9091
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            {{- include "common.security.container" (dict) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 192Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+      {{- include "common.scheduling.controlPlane" . | nindent 6 }}
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ include "common.names.fullname" . }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "common.names.fullname" . }}

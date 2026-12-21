@@ -11,14 +11,16 @@ ARG ALPINE_VERSION=3.25.0
 
 FROM golang:${GOLANG_VERSION} AS build-base
 ARG COREDNS_VERSION
-# Patched github.com/klauspost/compress carried on top of the upstream release
+# Patched dependencies carried on top of the upstream release
 # renovate: datasource=go depName=github.com/klauspost/compress
 ARG KLAUSPOST_COMPRESS_VERSION=v1.20.2
+# renovate: datasource=go depName=golang.org/x/net
+ARG GOLANG_X_NET_VERSION=v0.65.0
 # hadolint ignore=DL3018
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git clone --depth 1 --branch ${COREDNS_VERSION} https://github.com/coredns/coredns /src && \
-    go get "github.com/klauspost/compress@${KLAUSPOST_COMPRESS_VERSION}" && \
+    go get "github.com/klauspost/compress@${KLAUSPOST_COMPRESS_VERSION}" "golang.org/x/net@${GOLANG_X_NET_VERSION}" && \
     CGO_ENABLED=0 go build -tags=grpcnotrace -ldflags="-s -w" -o /dist/coredns .
 
 FROM alpine:${ALPINE_VERSION}

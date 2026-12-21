@@ -1,0 +1,12 @@
+apiVersion: v2
+name: authelia
+description: Single sign-on for the applications of the server
+type: application
+version: 0.1.0
+# renovate: datasource=github-releases depName=authelia/authelia
+appVersion: "v4.39.28"
+icon: https://www.authelia.com/images/branding/logo-cropped.png
+dependencies:
+  - name: common
+    version: 0.1.0
+    repository: "file://../../common"

@@ -45,6 +45,15 @@
       "automerge": false
     },
     {
+      "description": "The Authelia chart version and the image it is built from are updated together.",
+      "matchPackageNames": [
+        "authelia/authelia",
+        "ghcr.io/authelia/authelia"
+      ],
+      "groupName": "Authelia",
+      "automerge": false
+    },
+    {
       "matchPackageNames": [
         "alpine"
       ],
