@@ -179,4 +179,19 @@ if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
   echo "    [PASS] ${BULK_MOUNTS} hard disk(s) mounted as bulk storage."
 fi
 
+# 9. Verify the node answers for the names of the applications (DNS, port 53)
+APP_NAME="e2e.$(kubectl get httproute -n nginx-gateway root-ca -o jsonpath='{.spec.hostnames[0]}')"
+NODE_ADDRESS=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+NAME_ANSWER=""
+for _ in $(seq 1 20); do
+  NAME_ANSWER=$(on_node nslookup -type=a "${APP_NAME}" "${NODE_ADDRESS}" 2>/dev/null | sed -n 's/^Address: //p' || true)
+  [ -z "${NAME_ANSWER}" ] || break
+  sleep 3
+done
+if [ "${NAME_ANSWER}" != "${NODE_ADDRESS}" ]; then
+  echo "FAIL: The node answers '${NAME_ANSWER}' for ${APP_NAME} (expected its address ${NODE_ADDRESS})." >&2
+  exit 1
+fi
+echo "    [PASS] The node answers for the names of the applications (${APP_NAME} is ${NODE_ADDRESS})."
+
 echo "--> [PASS] All security assertions passed."

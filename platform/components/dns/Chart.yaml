@@ -1,0 +1,12 @@
+apiVersion: v2
+name: dns
+description: DNS server answering for the names of the applications on the home network
+type: application
+version: 0.1.0
+# renovate: datasource=github-releases depName=coredns/coredns
+appVersion: "v1.15.0"
+icon: https://raw.githubusercontent.com/coredns/logo/master/Icon/CoreDNS_Colour_Icon.png
+dependencies:
+  - name: common
+    version: 0.1.0
+    repository: "file://../../common"

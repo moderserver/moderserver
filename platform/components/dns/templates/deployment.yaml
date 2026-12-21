@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: dns
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  replicas: 1
+  # The pod holds the node's port 53: replace it instead of rolling it
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.standard" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | trunc 16 | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "common.security.pod" (dict) | nindent 8 }}
+      containers:
+        - name: coredns
+          image: {{ include "common.images.ref" (dict "ctx" . "name" "dns") | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - -conf
+            - /etc/coredns/Corefile
+          env:
+            # The gateway runs on the same kind of node (control plane)
+            - name: NODE_ADDRESS
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          ports:
+            - name: dns
+              containerPort: 1053
+              hostPort: 53
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 1053
+              hostPort: 53
+              protocol: TCP
+            - name: health
+              containerPort: 8080
+            - name: ready
+              containerPort: 8181
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: ready
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            {{- include "common.security.container" (dict) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/coredns
+              readOnly: true
+      {{- include "common.scheduling.controlPlane" . | nindent 6 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}

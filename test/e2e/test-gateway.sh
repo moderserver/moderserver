@@ -28,9 +28,9 @@ GATEWAY_ADDRESS="${GATEWAY_ADDRESS:-127.0.0.1}"
 GATEWAY_HTTP_PORT="${GATEWAY_HTTP_PORT:-80}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
 # The platform serves no application by itself: the test routes one of its own,
-# under the domain the gateway certificate is issued for
-DOMAIN=$(kubectl get certificate -n nginx-gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[0]}')
-HOST="e2e.${DOMAIN#\*.}"
+# under the domain of the server
+DOMAIN=$(kubectl get httproute -n nginx-gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
+HOST="e2e.${DOMAIN}"
 APP_NAMESPACE="e2e-gateway"
 
 echo "--> [E2E] Verifying platform gateway routing and TLS..."
@@ -46,7 +46,8 @@ if [ "${DATA_PLANE_READY}" -lt 1 ]; then
 fi
 echo "    [PASS] Gateway is programmed and its data plane is running."
 
-trap 'kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
+ROOT_CA=$(mktemp)
+trap 'rm -f "${ROOT_CA}"; kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
 kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true >/dev/null 2>&1
 kubectl create namespace "${APP_NAMESPACE}" >/dev/null
 kubectl apply -n "${APP_NAMESPACE}" -f - >/dev/null << EOF_APP
@@ -97,10 +98,27 @@ spec:
           port: 80
 EOF_APP
 
-# 2. HTTPS on the node's port 443 reaches an application through its HTTPRoute
+# 2. The root CA certificate is served over plain HTTP, for devices to install
+for _ in $(seq 1 30); do
+  curl -sf -o "${ROOT_CA}" --max-time 5 \
+    --resolve "${DOMAIN}:${GATEWAY_HTTP_PORT}:${GATEWAY_ADDRESS}" \
+    "http://${DOMAIN}:${GATEWAY_HTTP_PORT}/ca.crt" || true
+  if openssl x509 -in "${ROOT_CA}" -noout 2>/dev/null; then
+    break
+  fi
+  sleep 3
+done
+if ! grep -q "ModerServer Root CA" <<< "$(openssl x509 -in "${ROOT_CA}" -noout -subject 2>/dev/null)"; then
+  echo "FAIL: http://${DOMAIN}/ca.crt does not serve the ModerServer Root CA certificate." >&2
+  exit 1
+fi
+echo "    [PASS] http://${DOMAIN}/ca.crt serves the root CA certificate."
+
+# 3. HTTPS on the node's port 443 reaches an application through its HTTPRoute,
+# with a certificate that a device trusting the root CA accepts
 HTTPS_CODE=""
 for _ in $(seq 1 30); do
-  HTTPS_CODE=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 \
+  HTTPS_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --cacert "${ROOT_CA}" \
     --resolve "${HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
     "https://${HOST}:${GATEWAY_HTTPS_PORT}/" || true)
   if [ "${HTTPS_CODE}" = "200" ]; then
@@ -109,19 +127,10 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 if [ "${HTTPS_CODE}" != "200" ]; then
-  echo "FAIL: https://${HOST}/ returned '${HTTPS_CODE}' through the gateway (expected 200)." >&2
+  echo "FAIL: https://${HOST}/ returned '${HTTPS_CODE}' through the gateway (expected 200 with a certificate of the root CA)." >&2
   exit 1
 fi
-echo "    [PASS] https://${HOST} is served through the gateway on port 443."
-
-# 3. The certificate is issued by the platform CA
-ISSUER=$(echo | openssl s_client -connect "${GATEWAY_ADDRESS}:${GATEWAY_HTTPS_PORT}" -servername "${HOST}" 2>/dev/null \
-  | openssl x509 -noout -issuer 2>/dev/null || true)
-if ! grep -q "ModerServer Root CA" <<< "${ISSUER}"; then
-  echo "FAIL: Gateway certificate is not issued by the ModerServer Root CA (issuer: '${ISSUER}')." >&2
-  exit 1
-fi
-echo "    [PASS] Gateway certificate is issued by the ModerServer Root CA."
+echo "    [PASS] https://${HOST} is served on port 443 with a certificate of the root CA."
 
 # 4. Plain HTTP is never served: port 80 redirects to HTTPS
 HTTP_RESULT=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 5 \

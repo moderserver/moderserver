@@ -18,6 +18,6 @@ Construct the full hostname: <subdomain>.<clusterDomain>
 {{- define "common.names.host" -}}
 {{- $subdomain := default .Chart.Name .Values.subdomain -}}
 {{- $global := default dict .Values.global -}}
-{{- $domain := default "home.arpa" $global.domain -}}
+{{- $domain := default "moderserver.home.arpa" $global.domain -}}
 {{- printf "%s.%s" $subdomain $domain -}}
 {{- end -}}

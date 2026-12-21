@@ -1,0 +1,6 @@
+# Resolvers that answer for everything outside the domain of the server.
+# Not the node's own resolver: once the router hands the server out as the DNS
+# server of the home, that would be this server itself.
+upstreams:
+  - 9.9.9.9
+  - 149.112.112.112

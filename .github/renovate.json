@@ -37,6 +37,14 @@
       "automerge": false
     },
     {
+      "description": "The DNS chart version and the image it is built from are updated together.",
+      "matchPackageNames": [
+        "coredns/coredns"
+      ],
+      "groupName": "CoreDNS",
+      "automerge": false
+    },
+    {
       "matchPackageNames": [
         "alpine"
       ],

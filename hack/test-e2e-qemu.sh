@@ -23,6 +23,8 @@ source "${SCRIPT_DIR}/lib/common.sh"
 # must turn into bulk storage
 export VM_BULK_DISKS="${VM_BULK_DISKS:-1}"
 export EXPECTED_BULK_DISKS="${VM_BULK_DISKS}"
+# The domain of a real installation
+export DEV_DOMAIN="${DEV_DOMAIN:-moderserver.home.arpa}"
 
 use_test_cluster
 

@@ -2,8 +2,7 @@
 
 # KSV-0024: container sets host ports.
 # The NGINX data plane publishes the platform Gateway on the node's ports 80
-# and 443: a home server has no external load balancer in front of it. This is
-# the only workload allowed to bind host ports.
+# and 443: a home server has no external load balancer in front of it.
 KSV-0024
 
 # KSV-0056: role can manage Services.

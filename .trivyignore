@@ -23,6 +23,11 @@ KSV-0046
 # The cert-manager CA injector writes the CA bundle into webhook configurations.
 KSV-0114
 
+# KSV-0024: container sets host ports.
+# The DNS server serves the home network on the node's port 53; a home server
+# has no load balancer in front of it.
+KSV-0024
+
 # KSV-0056: role can manage Services.
 # The gateway controller creates the Service of the NGINX data plane it
 # provisions. The permission is a namespaced Role limited to nginx-gateway.

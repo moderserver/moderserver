@@ -21,8 +21,28 @@ Optional. Put a file named `moderserver.conf` on a volume labelled
 `MODERSERVER` (a FAT partition on the same stick or on another one):
 
 ```sh
-DOMAIN="home.example.org"       # default: home.arpa
+DOMAIN="home.example.org"       # default: moderserver.home.arpa
 GITOPS_REPO_URL="https://github.com/moderserver/moderserver.git"
 GITOPS_REVISION="stable"        # branch to follow
 BULK_DISKS="none"               # leave the hard disks alone (default: separate)
+```
+
+## Reaching the server
+
+Applications are served at `https://<app>.<domain>`; the default domain is
+`moderserver.home.arpa`. The server runs a DNS server that knows these names
+and forwards every other question: in the router, set the address of the
+server as the DNS server of the home network (DHCP settings).
+
+Certificates are issued by the server's own CA. Install its certificate once
+on each device, from `http://moderserver.home.arpa/ca.crt` (the domain itself).
+
+## Several servers
+
+Give every server the same secret, and the address of the first server to the
+ones that join it. They join as workers.
+
+```sh
+CLUSTER_TOKEN="a-long-secret-of-your-choice"
+CLUSTER_SERVER="https://192.168.1.10:6443"   # only on the servers that join
 ```

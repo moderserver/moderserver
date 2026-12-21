@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dns
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+    # The server binds the node's port 53, which the baseline and restricted
+    # Pod Security profiles forbid, so enforcement stays at privileged for this
+    # namespace only. Violations of restricted are still audited and warned.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

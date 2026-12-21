@@ -3,4 +3,4 @@
 Cloud-native certificate management, automated rotation, and local CA issuance for ModerServer.
 
 * **Upstream Project**: [cert-manager/cert-manager](https://github.com/cert-manager/cert-manager)
-* **Scope**: Cluster-wide TLS certificate lifecycle, automated renewal, and local CA issuance for `.home.arpa`.
+* **Scope**: Cluster-wide TLS certificate lifecycle, automated renewal, and local CA issuance.

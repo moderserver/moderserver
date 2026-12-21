@@ -4,7 +4,7 @@
 # host bootstrap generates from /etc/moderserver/moderserver.conf.
 global:
   # Base domain of the server; every component host is <name>.<domain>
-  domain: "home.arpa"
+  domain: "moderserver.home.arpa"
 
 components:
   gateway-api:
@@ -38,6 +38,12 @@ components:
     dependsOn:
       - gateway-api
       - cluster-issuers
+
+  # Names of the applications for the devices of the home network
+  dns:
+    enabled: true
+    path: platform/components/dns
+    namespace: dns
 
   system-upgrade-controller:
     enabled: true

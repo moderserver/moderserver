@@ -1,0 +1,6 @@
+# Runtime trivy findings accepted in the dns namespace only.
+
+# KSV-0024: container sets host ports.
+# The DNS server serves the home network on the node's port 53; a home server
+# has no load balancer in front of it.
+KSV-0024
