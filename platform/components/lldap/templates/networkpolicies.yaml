@@ -1,11 +1,11 @@
-{{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "auth") }}
+{{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "lldap") }}
 ---
 # The page through the gateway and from the bootstrap Job, the directory from Authelia
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "common.names.fullname" . }}
-  namespace: auth
+  namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
@@ -29,7 +29,10 @@ spec:
         - protocol: TCP
           port: 17170
     - from:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: authelia
+          podSelector:
             matchLabels:
               app.kubernetes.io/name: authelia
       ports:
@@ -40,7 +43,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "common.names.fullname" . }}-bootstrap
-  namespace: auth
+  namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:

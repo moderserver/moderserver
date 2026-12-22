@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "common.names.fullname" . }}
-  namespace: auth
+  namespace: authelia
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 data:
@@ -19,7 +19,7 @@ data:
     authentication_backend:
       ldap:
         implementation: lldap
-        address: ldap://lldap.auth.svc.cluster.local:3890
+        address: ldap://lldap.lldap.svc.cluster.local:3890
         base_dn: dc=moderserver
         user: uid=authelia,ou=people,dc=moderserver
     access_control:

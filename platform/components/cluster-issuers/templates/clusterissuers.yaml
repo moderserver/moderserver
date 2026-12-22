@@ -1,28 +1,40 @@
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
+{{- /*
+The root CA of the server: generated at the first installation, then kept.
+*/ -}}
+{{- $existing := lookup "v1" "Secret" "cert-manager" "moderserver-ca-key-pair" }}
+{{- $certificate := "" }}
+{{- $key := "" }}
+{{- if $existing }}
+{{- $certificate = index $existing.data "tls.crt" | b64dec }}
+{{- $key = index $existing.data "tls.key" | b64dec }}
+{{- else }}
+{{- $ca := genCA "ModerServer Root CA" 3650 }}
+{{- $certificate = $ca.Cert }}
+{{- $key = $ca.Key }}
+{{- end }}
+apiVersion: v1
+kind: Secret
 metadata:
-  name: moderserver-selfsigned
-  labels:
-    {{- include "common.labels.standard" . | nindent 4 }}
-spec:
-  selfSigned: {}
----
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: moderserver-ca
+  name: moderserver-ca-key-pair
   namespace: cert-manager
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $certificate | b64enc }}
+  tls.key: {{ $key | b64enc }}
+---
+# The certificate of the root CA, which a pod of any namespace mounts to trust
+# the addresses of the server (a projected volume with a clusterTrustBundle source)
+apiVersion: certificates.k8s.io/v1
+kind: ClusterTrustBundle
+metadata:
+  name: moderserver-ca
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  isCA: true
-  commonName: "ModerServer Root CA"
-  secretName: moderserver-ca-key-pair
-  duration: 87600h
-  renewBefore: 720h
-  issuerRef:
-    name: moderserver-selfsigned
-    kind: ClusterIssuer
+  trustBundle: |
+    {{- $certificate | nindent 4 }}
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer

@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "common.names.fullname" . }}
-  namespace: auth
+  namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:

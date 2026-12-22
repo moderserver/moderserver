@@ -1,10 +1,11 @@
-# The namespace and its default-deny policy belong to the lldap component
-# Only the gateway reaches the login page; Authelia itself calls nothing.
+{{ include "common.networkpolicy.defaultDeny" (dict "ctx" . "namespace" "authelia") }}
+---
+# Only the gateway reaches the login page; Authelia itself only calls LLDAP.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "common.names.fullname" . }}
-  namespace: auth
+  namespace: authelia
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
@@ -16,7 +17,10 @@ spec:
     - Egress
   egress:
     - to:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: lldap
+          podSelector:
             matchLabels:
               app.kubernetes.io/name: lldap
       ports:

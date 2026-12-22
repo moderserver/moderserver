@@ -75,6 +75,10 @@ if [[ "${VM_NETWORK}" == "bridge" ]]; then
   MIRROR_LISTEN="${HOST_ADDRESS}"
 fi
 GITOPS_MIRROR_URL="http://${HOST_ADDRESS}:${GITOPS_MIRROR_PORT}/cgi-bin/git/moderserver.git"
+# The working tree of the application catalog (the apps repository), mirrored
+# the same way when given
+APPS_ROOT="${APPS_ROOT:-}"
+APPS_MIRROR_URL="http://${HOST_ADDRESS}:${GITOPS_MIRROR_PORT}/cgi-bin/git/apps.git"
 
 # A machine that joins a cluster (CLUSTER_SERVER in its installation
 # configuration) is a worker: it has no kubeconfig and no GitOps mirror of its own
@@ -118,6 +122,11 @@ while [[ $# -gt 0 ]]; do
       MODE="sync"
       shift
       ;;
+    --load-image)
+      MODE="load-image"
+      LOAD_IMAGE="${2:?--load-image needs an image}"
+      shift 2
+      ;;
     --dev|--local)
       LOCAL_DEV="true"
       shift
@@ -142,7 +151,8 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --wait           Wait until the platform of the running machine is fully reconciled"
       echo "  $0 --reboot         Gracefully power the running machine off and boot it again from its disk"
       echo "  $0 --reinstall      Replace the system disk by a blank one and install again, keeping the bulk disks"
-      echo "  $0 --sync           Publish the current working tree to the running machine's GitOps mirror"
+      echo "  $0 --sync           Publish the current working trees (platform and applications) to the running machine's GitOps mirror"
+      echo "  $0 --load-image <image>  Copy an image of the local Docker to the running machine (an application image that is not published)"
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
       echo "  $0 --dev / --local  Follow a local GitOps mirror of this working tree (default)"
@@ -151,6 +161,8 @@ while [[ $# -gt 0 ]]; do
       echo ""
       echo "Environment:"
       echo "  FIRMWARE=bios|uefi  Firmware to install and boot with (default: bios)"
+      echo "  APPS_ROOT=<path>    Working tree of the application catalog (the apps repository): mirrored for the"
+      echo "                      machine like this one, and published by --sync"
       exit 0
       ;;
     *)
@@ -162,6 +174,8 @@ done
 
 # Revision the node follows (and therefore the branch the local mirror must serve)
 GITOPS_REVISION=$(sed -n 's/^GITOPS_REVISION="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
+# Branch the mirror of the application catalog serves
+APPS_REVISION="main"
 DOMAIN=$(sed -n 's/^DOMAIN="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
 
 vm_pid() {
@@ -271,25 +285,26 @@ find_uefi_firmware() {
   exit 1
 }
 
-# Snapshot the current working tree (committed or not) into the bare mirror, on
-# the branch the node follows, without touching the host index or working tree
+# snapshot_working_tree <mirror> <working tree> <branch>
+# Snapshot a working tree (committed or not) into its bare mirror, on the
+# branch the node follows, without touching the host index or working tree
 snapshot_working_tree() {
-  local mirror="${RUN_DIR}/git/moderserver.git"
+  local mirror="${RUN_DIR}/git/$1.git" tree="$2" branch="$3"
   if [[ ! -d "${mirror}" ]]; then
     log_error "No local GitOps mirror found (is a machine running in --dev mode?)."
     exit 1
   fi
   local tmp_git_idx="${RUN_DIR}/temp-git-index"
   local parent local_tree local_commit
-  parent=$(GIT_DIR="${mirror}" git rev-parse --verify --quiet "refs/heads/${GITOPS_REVISION}" || GIT_DIR="${mirror}" git rev-parse HEAD)
-  local_tree=$(GIT_DIR="${mirror}" GIT_INDEX_FILE="${tmp_git_idx}" git --work-tree="${CORE_ROOT}" add -A && GIT_DIR="${mirror}" GIT_INDEX_FILE="${tmp_git_idx}" git write-tree)
+  parent=$(GIT_DIR="${mirror}" git rev-parse --verify --quiet "refs/heads/${branch}" || GIT_DIR="${mirror}" git rev-parse HEAD)
+  local_tree=$(GIT_DIR="${mirror}" GIT_INDEX_FILE="${tmp_git_idx}" git --work-tree="${tree}" add -A && GIT_DIR="${mirror}" GIT_INDEX_FILE="${tmp_git_idx}" git write-tree)
   # The snapshot commit only lives in the throwaway mirror: give it a fixed
   # identity so it works on machines with no Git identity configured (CI runners)
   local_commit=$(GIT_DIR="${mirror}" git \
     -c user.name="ModerServer Dev Snapshot" -c user.email="dev-snapshot@moderserver.invalid" \
     commit-tree "${local_tree}" -p "${parent}" -m "ModerServer Local Dev Snapshot")
   rm -f "${tmp_git_idx}"
-  GIT_DIR="${mirror}" git update-ref "refs/heads/${GITOPS_REVISION}" "${local_commit}"
+  GIT_DIR="${mirror}" git update-ref "refs/heads/${branch}" "${local_commit}"
 }
 
 prepare_git_mirror() {
@@ -302,7 +317,11 @@ prepare_git_mirror() {
   local local_git_dir="${RUN_DIR}/git"
   mkdir -p "${local_git_dir}"
   git clone --bare "${CORE_ROOT}" "${local_git_dir}/moderserver.git" >/dev/null 2>&1
-  snapshot_working_tree
+  snapshot_working_tree moderserver "${CORE_ROOT}" "${GITOPS_REVISION}"
+  if [[ -n "${APPS_ROOT}" ]]; then
+    git clone --bare "${APPS_ROOT}" "${local_git_dir}/apps.git" --quiet
+    snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
+  fi
 
   docker rm -f moderserver-git-mirror >/dev/null 2>&1 || true
   docker run -d --name moderserver-git-mirror \
@@ -669,12 +688,27 @@ print_demo_banner() {
   echo -e "  root CA certificate that applications are served with:"
   echo -e "    http://${DOMAIN}:${PORT_HTTP}/ca.crt"
   echo ""
+  if [[ "${PORT_HTTPS}" != "443" ]]; then
+    echo -e "  ${COLOR_INFO}How to browse:${COLOR_RESET} the pages send the browser to each other on port 443."
+    echo -e "  Chrome can take port ${PORT_HTTPS} for it, with a profile of its own:"
+    echo -e "    google-chrome --user-data-dir=/tmp/moderserver-chrome \\"
+    echo -e "      --host-resolver-rules=\"MAP *.${DOMAIN}:443 127.0.0.1:${PORT_HTTPS}\""
+    echo -e "    then open https://auth.${DOMAIN}/"
+    echo ""
+  fi
   echo -e "  ${COLOR_INFO}How to connect:${COLOR_RESET}"
   echo -e "    export KUBECONFIG=${KUBECONFIG_OUT}"
   echo -e "    kubectl get nodes -o wide"
   echo -e "    kubectl get pods -A"
   echo -e "    kubectl get helmreleases -n flux-system"
   echo ""
+  if [[ -n "${APPS_ROOT}" ]]; then
+    echo -e "  ${COLOR_INFO}How to install an application${COLOR_RESET} (from ${APPS_ROOT}):"
+    echo -e "    ./hack/run-qemu.sh --load-image ghcr.io/moderserver/mealie:<version>   # an image that is not published"
+    echo -e "    helm upgrade --install moderserver-apps ${APPS_ROOT}/system --namespace flux-system \\"
+    echo -e "      --set global.domain=${DOMAIN} --set url=${APPS_MIRROR_URL} --set 'install={mealie}'"
+    echo ""
+  fi
   echo -e "  ${COLOR_WARN}To shut down the cluster:${COLOR_RESET}"
   echo -e "    Press [Ctrl+C] in this terminal, or run: ./hack/run-qemu.sh --stop"
   echo -e "${COLOR_SUCCESS}=====================================================================${COLOR_RESET}"
@@ -703,9 +737,37 @@ if [[ "${MODE}" == "wait" ]]; then
   exit 0
 fi
 
+# What "kind load docker-image" does for kind: a pod on the node hands the
+# image to its container runtime
+if [[ "${MODE}" == "load-image" ]]; then
+  require_tool docker
+  kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system)
+  "${kubectl[@]}" delete pod load-image --ignore-not-found >/dev/null
+  "${kubectl[@]}" run load-image --image="alpine:${ALPINE_VERSION}" --restart=Never --overrides='{
+    "spec": {
+      "containers": [{
+        "name": "load-image", "image": "alpine:'"${ALPINE_VERSION}"'", "command": ["sleep", "3600"],
+        "securityContext": {"privileged": true},
+        "volumeMounts": [{"name": "host", "mountPath": "/host"}]
+      }],
+      "volumes": [{"name": "host", "hostPath": {"path": "/"}}]
+    }
+  }' >/dev/null
+  "${kubectl[@]}" wait --for=condition=Ready pod/load-image --timeout=120s >/dev/null
+  log_info "Copying ${LOAD_IMAGE} to the machine..."
+  docker save "${LOAD_IMAGE}" | "${kubectl[@]}" exec -i load-image -- \
+    chroot /host /usr/local/bin/k3s ctr images import -
+  "${kubectl[@]}" delete pod load-image >/dev/null
+  log_pass "${LOAD_IMAGE} is on the machine."
+  exit 0
+fi
+
 if [[ "${MODE}" == "sync" ]]; then
-  snapshot_working_tree
-  kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate gitrepository -n flux-system moderserver \
+  snapshot_working_tree moderserver "${CORE_ROOT}" "${GITOPS_REVISION}"
+  if [[ -n "${APPS_ROOT}" ]]; then
+    snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
+  fi
+  kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate gitrepository -n flux-system --all \
     "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite >/dev/null
   log_pass "Working tree published to the GitOps mirror; Flux is reconciling it."
   exit 0

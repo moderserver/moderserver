@@ -21,7 +21,7 @@ Optional. Put a file named `moderserver.conf` on a volume labelled
 `MODERSERVER` (a FAT partition on the same stick or on another one):
 
 ```sh
-ADMIN_PASSWORD="choose-one"     # password of the user admin; users are managed on https://users.<domain>
+ADMIN_PASSWORD="choose-one"     # password of the user admin, at least 8 characters; users are managed on https://users.<domain>
 DOMAIN="home.example.org"       # default: moderserver.home.arpa
 GITOPS_REPO_URL="https://github.com/moderserver/moderserver.git"
 GITOPS_REVISION="stable"        # branch to follow

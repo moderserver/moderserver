@@ -139,6 +139,13 @@ case "${BULK_DISKS:=separate}" in
     ;;
 esac
 
+# The users service refuses to start with a shorter password
+ADMIN_PASSWORD="$(conf_value ADMIN_PASSWORD)"
+if [ -n "${ADMIN_PASSWORD}" ] && [ "${#ADMIN_PASSWORD}" -lt 8 ]; then
+  echo "Invalid ADMIN_PASSWORD in the installation configuration: at least 8 characters"
+  exit 1
+fi
+
 # 3. Candidate disks: fixed disks other than the installation media
 is_blank() {
   [ -z "$(blkid "/dev/$1" 2>/dev/null)" ] || return 1

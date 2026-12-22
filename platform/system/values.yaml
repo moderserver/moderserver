@@ -49,9 +49,13 @@ components:
   lldap:
     enabled: true
     path: platform/components/lldap
-    namespace: auth
-    # The password of the owner's account, set at installation
-    valuesFrom: moderserver-owner
+    namespace: lldap
+    # The password of the owner's account, set at installation, and the
+    # applications of the server: each one has a group
+    valuesFrom:
+      - moderserver-owner
+      - moderserver-authelia
+      - moderserver-apps
     dependsOn:
       - nginx-gateway-fabric
 
@@ -59,7 +63,11 @@ components:
   authelia:
     enabled: true
     path: platform/components/authelia
-    namespace: auth
+    namespace: authelia
+    # The applications of the server: each one logs its users in with Authelia
+    valuesFrom:
+      - moderserver-authelia
+      - moderserver-apps
     dependsOn:
       - lldap
 

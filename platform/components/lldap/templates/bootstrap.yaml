@@ -5,7 +5,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "common.names.fullname" . }}-bootstrap
-  namespace: auth
+  namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 data:
@@ -19,12 +19,28 @@ data:
       "password_file": "/secrets/authelia-password",
       "groups": ["lldap_password_manager"]
     }
+{{- with .Values.apps }}
+---
+# One group per application of the server, named after it: its members may use it
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" $ }}-bootstrap-groups
+  namespace: lldap
+  labels:
+    {{- include "common.labels.standard" $ | nindent 4 }}
+data:
+  {{- range $name, $_ := . }}
+  {{ $name }}.json: |
+    {"name": {{ $name | quote }}}
+  {{- end }}
+{{- end }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "common.names.fullname" . }}-bootstrap
-  namespace: auth
+  namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
   annotations:
@@ -75,6 +91,11 @@ spec:
             - name: accounts
               mountPath: /bootstrap/user-configs
               readOnly: true
+            {{- if .Values.apps }}
+            - name: groups
+              mountPath: /bootstrap/group-configs
+              readOnly: true
+            {{- end }}
             - name: secrets
               mountPath: /secrets
               readOnly: true
@@ -85,6 +106,11 @@ spec:
         - name: accounts
           configMap:
             name: {{ include "common.names.fullname" . }}-bootstrap
+        {{- if .Values.apps }}
+        - name: groups
+          configMap:
+            name: {{ include "common.names.fullname" . }}-bootstrap-groups
+        {{- end }}
         - name: secrets
           secret:
             secretName: {{ include "common.names.fullname" . }}

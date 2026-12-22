@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "common.names.fullname" . }}
-  namespace: auth
+  namespace: authelia
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
   annotations:
@@ -25,6 +25,7 @@ spec:
         {{- include "common.labels.standard" . | nindent 8 }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum | trunc 16 | quote }}
+        checksum/apps: {{ .Values.apps | toJson | sha256sum | trunc 16 | quote }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -37,6 +38,10 @@ spec:
           args:
             - --config
             - /config/configuration.yml
+            {{- if .Values.apps }}
+            - --config
+            - /secrets/oidc/configuration.oidc.yml
+            {{- end }}
           env:
             - name: AUTHELIA_SESSION_SECRET_FILE
               value: /secrets/authelia/session
@@ -45,7 +50,11 @@ spec:
             - name: AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE
               value: /secrets/authelia/reset
             - name: AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE
-              value: /secrets/lldap/authelia-password
+              value: /secrets/authelia/ldap-password
+            {{- if .Values.apps }}
+            - name: AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE
+              value: /secrets/authelia/oidc-hmac
+            {{- end }}
           ports:
             - name: http
               containerPort: 9091
@@ -76,9 +85,11 @@ spec:
             - name: secrets
               mountPath: /secrets/authelia
               readOnly: true
-            - name: lldap
-              mountPath: /secrets/lldap
+            {{- if .Values.apps }}
+            - name: oidc
+              mountPath: /secrets/oidc
               readOnly: true
+            {{- end }}
             - name: data
               mountPath: /data
       {{- include "common.scheduling.controlPlane" . | nindent 6 }}
@@ -89,13 +100,11 @@ spec:
         - name: secrets
           secret:
             secretName: {{ include "common.names.fullname" . }}
-        # The password of the account Authelia has in LLDAP
-        - name: lldap
+        {{- if .Values.apps }}
+        - name: oidc
           secret:
-            secretName: lldap
-            items:
-              - key: authelia-password
-                path: authelia-password
+            secretName: {{ include "common.names.fullname" . }}-oidc
+        {{- end }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "common.names.fullname" . }}

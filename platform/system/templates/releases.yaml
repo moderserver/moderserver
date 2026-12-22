@@ -60,12 +60,16 @@ spec:
     global:
       {{- toYaml $.Values.global | nindent 6 }}
   {{- with $config.valuesFrom }}
-  # Values the owner chose at installation, which the host bootstrap keeps in
-  # a Secret (bootstrap/moderserver-bootstrap.sh)
+  # Values that are not in Git, read from Secrets: moderserver-owner holds what
+  # the owner chose at installation (bootstrap/moderserver-bootstrap.sh),
+  # moderserver-authelia the password of Authelia in LLDAP (secrets.yaml),
+  # moderserver-apps the applications of the server (system chart of the catalog)
   valuesFrom:
+    {{- range . }}
     - kind: Secret
       name: {{ . }}
       optional: true
+    {{- end }}
   {{- end }}
 {{- end }}
 {{- end }}
