@@ -37,10 +37,11 @@
       "automerge": false
     },
     {
-      "description": "The DNS chart version and the image it is built from are updated together.",
+      "description": "The DNS chart version and the image it is built from are updated together. Strict versions only: CoreDNS has old tags such as v011 that are not releases to follow.",
       "matchPackageNames": [
         "coredns/coredns"
       ],
+      "versioning": "semver",
       "groupName": "CoreDNS",
       "automerge": false
     },

@@ -13,7 +13,7 @@ LABEL org.opencontainers.image.title="ModerServer NGINX Gateway Fabric Data Plan
       org.opencontainers.image.vendor="ModerServer" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# Pick up Alpine security fixes released after the upstream image was built
+# Alpine security fixes released after the base image was built
 USER root
 # hadolint ignore=DL3017
 RUN apk upgrade --no-cache

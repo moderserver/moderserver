@@ -4,8 +4,8 @@
 # Purpose: Validating and mutating admission webhook for cert-manager resources
 ###############################################
 
-ARG CERT_MANAGER_VERSION=v1.21.3
-ARG ALPINE_VERSION=3.25.0
+ARG CERT_MANAGER_VERSION=v1.22.0
+ARG ALPINE_VERSION=3.25.1
 
 FROM quay.io/jetstack/cert-manager-webhook:${CERT_MANAGER_VERSION} AS webhook-bin
 FROM alpine:${ALPINE_VERSION}
@@ -15,8 +15,9 @@ LABEL org.opencontainers.image.title="ModerServer Cert-Manager Webhook" \
       org.opencontainers.image.vendor="ModerServer" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates tzdata
+# Alpine security fixes released after the base image was built
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
 COPY --from=webhook-bin /app/cmd/webhook/webhook /usr/local/bin/cert-manager-webhook
 

@@ -4,7 +4,7 @@ description: Cloud-native certificate management and rotation for ModerServer
 type: application
 version: 0.1.0
 # renovate: datasource=github-releases depName=cert-manager/cert-manager
-appVersion: "v1.21.3"
+appVersion: "v1.22.0"
 icon: https://raw.githubusercontent.com/cert-manager/cert-manager/master/logo/logo.png
 dependencies:
   - name: common

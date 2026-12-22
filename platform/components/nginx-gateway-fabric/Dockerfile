@@ -7,7 +7,7 @@
 # renovate: datasource=github-releases depName=nginx/nginx-gateway-fabric
 ARG NGF_VERSION=v2.9.2
 ARG GOLANG_VERSION=1.27.5-alpine
-ARG ALPINE_VERSION=3.25.0
+ARG ALPINE_VERSION=3.25.1
 
 FROM golang:${GOLANG_VERSION} AS build-base
 ARG NGF_VERSION
@@ -28,8 +28,9 @@ LABEL org.opencontainers.image.title="ModerServer NGINX Gateway Fabric" \
       org.opencontainers.image.vendor="ModerServer" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates tzdata
+# Alpine security fixes released after the base image was built
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
 COPY --from=build-base /dist/gateway /usr/bin/gateway
 RUN ln -s /usr/bin/gateway /usr/local/bin/gateway

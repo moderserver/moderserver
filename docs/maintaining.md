@@ -11,6 +11,10 @@ Every pinned version is tracked by Renovate (`.github/renovate.json`).
 4. Delete `_output/images` (the installer reuses the images it finds there),
    then run `make build-all`, `make test-conformance` and `make test-e2e`.
 
+The images install the Alpine security fixes available when they are built
+(`apk upgrade`). Docker reuses its build cache, so when the scan reports an
+Alpine package that has a fix, run `docker builder prune -af` first.
+
 ## Updating a platform component
 
 The charts in `platform/components` are written by hand from what upstream

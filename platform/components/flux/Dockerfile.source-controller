@@ -4,7 +4,7 @@
 # Purpose: Fetches the Git repository the platform is reconciled from
 ###############################################
 ARG SOURCE_CONTROLLER_VERSION=v1.10.3
-ARG ALPINE_VERSION=3.25.0
+ARG ALPINE_VERSION=3.25.1
 
 FROM ghcr.io/fluxcd/source-controller:${SOURCE_CONTROLLER_VERSION} AS controller-bin
 FROM alpine:${ALPINE_VERSION}
@@ -14,8 +14,9 @@ LABEL org.opencontainers.image.title="ModerServer Flux source-controller" \
       org.opencontainers.image.vendor="ModerServer" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates tzdata
+# Alpine security fixes released after the base image was built
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
 COPY --from=controller-bin /usr/local/bin/source-controller /usr/local/bin/source-controller
 

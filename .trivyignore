@@ -34,18 +34,6 @@ KSV-0024
 KSV-0056
 
 # --- Vulnerabilities in upstream binaries -----------------------------------
-# ModerServer repackages the upstream cert-manager v1.21.3 binaries; these are
-# fixed by a cert-manager release that bumps the dependency, not by this repo.
-
-# golang.org/x/net v0.60.0 (fixed in v0.62.0) in the cert-manager binaries
-CVE-2026-78661 exp:2027-02-15
-
-# github.com/go-jose/go-jose/v4 v4.1.4 (fixed in v4.1.6) in cert-manager-controller
-CVE-2026-116587 exp:2027-02-15
-
-# github.com/go-openapi/swag v0.26.0 (fixed in 0.27.1) in the cert-manager binaries
-CVE-2026-85280 exp:2027-02-15
-
 # ModerServer repackages the upstream Authelia v4.39.28 binary, built with
 # Go 1.27.1; these are fixed by an Authelia release built with a newer Go and
 # newer dependencies, not by this repo. Authelia is only reached through the
@@ -64,3 +52,6 @@ CVE-2026-97053 exp:2027-02-15
 
 # github.com/klauspost/compress v1.20.0 (fixed in 1.20.2) in the Authelia binary
 CVE-2026-116591 exp:2027-02-15
+
+# golang.org/x/net v0.59.0 (fixed in v0.62.0) in the Authelia binary
+CVE-2026-78661 exp:2027-02-15

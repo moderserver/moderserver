@@ -4,7 +4,7 @@
 # Purpose: Installs and upgrades the platform Helm releases declared in Git
 ###############################################
 ARG HELM_CONTROLLER_VERSION=v1.7.3
-ARG ALPINE_VERSION=3.25.0
+ARG ALPINE_VERSION=3.25.1
 
 FROM ghcr.io/fluxcd/helm-controller:${HELM_CONTROLLER_VERSION} AS controller-bin
 FROM alpine:${ALPINE_VERSION}
@@ -14,8 +14,9 @@ LABEL org.opencontainers.image.title="ModerServer Flux helm-controller" \
       org.opencontainers.image.vendor="ModerServer" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates tzdata
+# Alpine security fixes released after the base image was built
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
 COPY --from=controller-bin /usr/local/bin/helm-controller /usr/local/bin/helm-controller
 
