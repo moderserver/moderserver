@@ -1,0 +1,91 @@
+{{- $domain := include "lldap.domain" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One pod at a time uses the data volume
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.standard" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "common.security.pod" (dict "uid" 1000) | nindent 8 }}
+      containers:
+        - name: lldap
+          image: {{ include "common.images.ref" (dict "ctx" . "name" "lldap") | quote }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: LLDAP_LDAP_BASE_DN
+              value: dc=moderserver
+            - name: LLDAP_HTTP_URL
+              value: {{ printf "https://users.%s" $domain | quote }}
+            # The administrator account LLDAP creates for itself is the owner's.
+            # The platform logs in with it too, so its password is set again
+            # at every start.
+            - name: LLDAP_LDAP_USER_DN
+              value: admin
+            - name: LLDAP_LDAP_USER_EMAIL
+              value: {{ printf "admin@%s" $domain | quote }}
+            - name: LLDAP_LDAP_USER_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: admin-password
+            - name: LLDAP_FORCE_LDAP_USER_PASS_RESET
+              value: always
+            - name: LLDAP_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: jwt-secret
+            - name: LLDAP_KEY_SEED
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: key-seed
+          ports:
+            - name: http
+              containerPort: 17170
+            - name: ldap
+              containerPort: 3890
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            {{- include "common.security.container" (dict "uid" 1000) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 96Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      {{- include "common.scheduling.controlPlane" . | nindent 6 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "common.names.fullname" . }}

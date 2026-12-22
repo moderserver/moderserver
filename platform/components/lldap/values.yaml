@@ -1,0 +1,3 @@
+# Password of the user admin, given at installation (ADMIN_PASSWORD in
+# moderserver.conf). Empty: a password nobody knows is generated.
+adminPassword: ""

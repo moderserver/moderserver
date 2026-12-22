@@ -45,15 +45,23 @@ components:
     path: platform/components/dns
     namespace: dns
 
+  # Users and groups, with a page to manage them
+  lldap:
+    enabled: true
+    path: platform/components/lldap
+    namespace: auth
+    # The password of the owner's account, set at installation
+    valuesFrom: moderserver-owner
+    dependsOn:
+      - nginx-gateway-fabric
+
   # Single sign-on for the applications
   authelia:
     enabled: true
     path: platform/components/authelia
     namespace: auth
-    # The password of the first user, set at installation
-    valuesFrom: moderserver-owner
     dependsOn:
-      - nginx-gateway-fabric
+      - lldap
 
   system-upgrade-controller:
     enabled: true

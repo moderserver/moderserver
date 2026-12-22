@@ -6,6 +6,11 @@ metadata:
   namespace: auth
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
+  annotations:
+    # These variables hold the paths of mounted secret files, which is how
+    # Authelia takes its secrets; scanners judge them by their names
+    ignore-check.kube-linter.io/env-var-secret: "the variables hold paths of mounted secret files, not secrets"
+    polaris.fairwinds.com/sensitiveContainerEnvVar-exempt: "true"
 spec:
   replicas: 1
   # One pod at a time uses the data volume
@@ -25,36 +30,6 @@ spec:
       enableServiceLinks: false
       securityContext:
         {{- include "common.security.pod" (dict) | nindent 8 }}
-      initContainers:
-        - name: setup
-          image: {{ $image | quote }}
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - /config/setup.sh
-          {{- if .Values.adminPassword }}
-          env:
-            - name: ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "common.names.fullname" . }}-first-user
-                  key: password
-          {{- end }}
-          securityContext:
-            {{- include "common.security.container" (dict) | nindent 12 }}
-          resources:
-            requests:
-              cpu: 10m
-              memory: 32Mi
-            limits:
-              cpu: 500m
-              memory: 128Mi
-          volumeMounts:
-            - name: config
-              mountPath: /config
-              readOnly: true
-            - name: data
-              mountPath: /data
       containers:
         - name: authelia
           image: {{ $image | quote }}
@@ -62,9 +37,15 @@ spec:
           args:
             - --config
             - /config/configuration.yml
-            # The configuration reads its secrets from files
-            - --config.experimental.filters
-            - template
+          env:
+            - name: AUTHELIA_SESSION_SECRET_FILE
+              value: /secrets/authelia/session
+            - name: AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE
+              value: /secrets/authelia/storage
+            - name: AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE
+              value: /secrets/authelia/reset
+            - name: AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE
+              value: /secrets/lldap/authelia-password
           ports:
             - name: http
               containerPort: 9091
@@ -92,13 +73,29 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+            - name: secrets
+              mountPath: /secrets/authelia
+              readOnly: true
+            - name: lldap
+              mountPath: /secrets/lldap
+              readOnly: true
             - name: data
               mountPath: /data
       {{- include "common.scheduling.controlPlane" . | nindent 6 }}
       volumes:
         - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}
+        - name: secrets
           secret:
             secretName: {{ include "common.names.fullname" . }}
+        # The password of the account Authelia has in LLDAP
+        - name: lldap
+          secret:
+            secretName: lldap
+            items:
+              - key: authelia-password
+                path: authelia-password
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "common.names.fullname" . }}

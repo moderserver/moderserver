@@ -46,6 +46,14 @@
       "automerge": false
     },
     {
+      "description": "The LLDAP chart version and the image it is built from are updated together.",
+      "matchPackageNames": [
+        "lldap/lldap"
+      ],
+      "groupName": "LLDAP",
+      "automerge": false
+    },
+    {
       "description": "The Authelia chart version and the image it is built from are updated together.",
       "matchPackageNames": [
         "authelia/authelia",

@@ -1,0 +1,92 @@
+{{- $domain := include "lldap.domain" . }}
+# The accounts the bootstrap script of LLDAP creates and repairs, one file per account
+# (https://github.com/lldap/lldap/blob/main/example_configs/bootstrap/bootstrap.md)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}-bootstrap
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+data:
+  # The account Authelia reads the directory with; a member of this group may
+  # also change the password of a user, which Authelia offers on its page
+  authelia.json: |
+    {
+      "id": "authelia",
+      "email": {{ printf "authelia@%s" $domain | quote }},
+      "displayName": "Authelia",
+      "password_file": "/secrets/authelia-password",
+      "groups": ["lldap_password_manager"]
+    }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "common.names.fullname" . }}-bootstrap
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+  annotations:
+    # Runs after each install and upgrade, in place of the previous run
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    ignore-check.kube-linter.io/no-liveness-probe: "a Job that runs a script to its end has nothing to probe"
+    ignore-check.kube-linter.io/no-readiness-probe: "a Job that runs a script to its end has nothing to probe"
+spec:
+  backoffLimit: 6
+  # Its log stays readable for a day
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lldap-bootstrap
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "common.security.pod" (dict "uid" 1000) | nindent 8 }}
+      containers:
+        - name: bootstrap
+          image: {{ include "common.images.ref" (dict "ctx" . "name" "lldap") | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bootstrap.sh"]
+          env:
+            - name: LLDAP_URL
+              value: http://{{ include "common.names.fullname" . }}
+            - name: LLDAP_ADMIN_USERNAME
+              value: admin
+            - name: LLDAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: admin-password
+          securityContext:
+            {{- include "common.security.container" (dict "uid" 1000) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 96Mi
+          volumeMounts:
+            - name: accounts
+              mountPath: /bootstrap/user-configs
+              readOnly: true
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      {{- include "common.scheduling.controlPlane" . | nindent 6 }}
+      volumes:
+        - name: accounts
+          configMap:
+            name: {{ include "common.names.fullname" . }}-bootstrap
+        - name: secrets
+          secret:
+            secretName: {{ include "common.names.fullname" . }}
+        - name: tmp
+          emptyDir: {}

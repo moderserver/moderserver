@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "common.labels.matchLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: ldap
+      port: 3890
+      targetPort: ldap
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: auth
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: moderserver-gateway
+      namespace: nginx-gateway
+      sectionName: https
+  hostnames:
+    - {{ printf "users.%s" (include "lldap.domain" .) | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ include "common.names.fullname" . }}
+          port: 80

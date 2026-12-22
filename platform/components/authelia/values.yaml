@@ -1,4 +1,0 @@
-# Password of the first user (admin), given at installation (ADMIN_PASSWORD in
-# moderserver.conf). Only used when the server has no user yet. Empty: a
-# random password is generated and kept in a file on the data volume.
-adminPassword: ""

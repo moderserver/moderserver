@@ -1,0 +1,12 @@
+apiVersion: v2
+name: lldap
+description: Users and groups of the server, with a page to manage them
+type: application
+version: 0.1.0
+# renovate: datasource=github-releases depName=lldap/lldap
+appVersion: "v0.6.4"
+icon: https://raw.githubusercontent.com/lldap/lldap/main/art/logo.png
+dependencies:
+  - name: common
+    version: 0.1.0
+    repository: "file://../../common"
