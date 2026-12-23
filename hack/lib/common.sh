@@ -89,6 +89,9 @@ require_tool() {
 # Registry all platform component images are published to
 REGISTRY="${REGISTRY:-ghcr.io/moderserver}"
 
+# Repository the published images belong to (their source label)
+IMAGE_SOURCE="${IMAGE_SOURCE:-https://github.com/moderserver/moderserver}"
+
 # Conformance suite image: the single toolchain every conformance check runs in
 CONFORMANCE_IMAGE="${CONFORMANCE_IMAGE:-${REGISTRY}/conformance:latest}"
 

@@ -79,7 +79,11 @@ build_component() {
 
     local image_tag="${REGISTRY}/${image_name}:${version}"
     log_info "Building image: ${image_tag} from ${df}..."
-    docker build -f "${df}" -t "${image_tag}" "${comp_dir}"
+    # The registry attaches an image to the repository its source label names,
+    # and refuses the push when that is not this one: an image made from an
+    # upstream image would keep the label of its upstream.
+    docker build -f "${df}" -t "${image_tag}" \
+      --label "org.opencontainers.image.source=${IMAGE_SOURCE}" "${comp_dir}"
 
     if [[ -n "${SAVE_DIR}" ]]; then
       local tar_path="${SAVE_DIR}/${image_name}.tar"
