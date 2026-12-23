@@ -66,4 +66,9 @@ log_info "  Stage 4: Gateway Routing & TLS Assertions"
 log_info "=========================================================="
 "${SCRIPT_DIR}/test-gateway.sh"
 
+log_info "=========================================================="
+log_info "  Stage 5: Logging in and groups (docs/how-it-works.md)"
+log_info "=========================================================="
+"${SCRIPT_DIR}/test-behaviour.sh"
+
 log_pass "End-to-End infrastructure and security assertions PASSED."

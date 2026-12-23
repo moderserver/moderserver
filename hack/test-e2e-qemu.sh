@@ -39,7 +39,7 @@ log_info "Executing E2E node, security, workload isolation and gateway suite..."
 
 if [[ "${TEST_CLUSTER_STARTED}" == "true" ]]; then
   log_info "=========================================================="
-  log_info "  Stage 5: Persistence Across Reboot"
+  log_info "  Stage 6: Persistence Across Reboot"
   log_info "=========================================================="
   NODE_UID_BEFORE=$(kubectl get node -o jsonpath='{.items[0].metadata.uid}')
   "${SCRIPT_DIR}/run-qemu.sh" --reboot
