@@ -1,11 +1,11 @@
 apiVersion: v2
-name: nginx-gateway-fabric
-description: NGINX Gateway Fabric for Kubernetes Gateway API data plane routing
+name: traefik
+description: Gateway of the server, in front of every application
 type: application
 version: 0.1.0
-# renovate: datasource=github-releases depName=nginx/nginx-gateway-fabric
-appVersion: "2.9.2"
-icon: https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/main/charts/nginx-gateway-fabric/chart-icon.png
+# renovate: datasource=github-releases depName=traefik/traefik
+appVersion: "v3.8.3"
+icon: https://raw.githubusercontent.com/traefik/traefik/master/docs/content/assets/img/traefik.logo.png
 dependencies:
   - name: common
     version: 0.1.0

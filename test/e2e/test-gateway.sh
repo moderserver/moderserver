@@ -29,25 +29,26 @@ GATEWAY_HTTP_PORT="${GATEWAY_HTTP_PORT:-80}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
 # The platform serves no application by itself: the test routes one of its own,
 # under the domain of the server
-DOMAIN=$(kubectl get httproute -n nginx-gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
+DOMAIN=$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
 HOST="e2e.${DOMAIN}"
 APP_NAMESPACE="e2e-gateway"
 
 echo "--> [E2E] Verifying platform gateway routing and TLS..."
 
-# 1. The Gateway is programmed and served by a running data plane
-kubectl wait --for=condition=Programmed gateway/moderserver-gateway -n nginx-gateway --timeout=120s >/dev/null
-DATA_PLANE_READY=$(kubectl get pods -n nginx-gateway -l gateway.networking.k8s.io/gateway-name=moderserver-gateway \
+# 1. The Gateway is programmed and served by a running gateway pod
+kubectl wait --for=condition=Programmed gateway/moderserver-gateway -n gateway --timeout=120s >/dev/null
+GATEWAY_READY=$(kubectl get pods -n gateway -l app.kubernetes.io/component=gateway \
   -o jsonpath='{range .items[*]}{.status.containerStatuses[0].ready}{"\n"}{end}' | grep -c true || true)
-if [ "${DATA_PLANE_READY}" -lt 1 ]; then
-  echo "FAIL: Gateway reports Programmed but has no ready data plane pod." >&2
-  kubectl get pods -n nginx-gateway -o wide >&2 || true
+if [ "${GATEWAY_READY}" -lt 1 ]; then
+  echo "FAIL: Gateway reports Programmed but has no ready gateway pod." >&2
+  kubectl get pods -n gateway -o wide >&2 || true
   exit 1
 fi
-echo "    [PASS] Gateway is programmed and its data plane is running."
+echo "    [PASS] Gateway is programmed and its pod is running."
 
 ROOT_CA=$(mktemp)
-trap 'rm -f "${ROOT_CA}"; kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
+COOKIES=$(mktemp)
+trap 'rm -f "${ROOT_CA}" "${COOKIES}"; kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
 kubectl delete namespace "${APP_NAMESPACE}" --ignore-not-found=true >/dev/null 2>&1
 kubectl create namespace "${APP_NAMESPACE}" >/dev/null
 kubectl apply -n "${APP_NAMESPACE}" -f - >/dev/null << EOF_APP
@@ -88,7 +89,7 @@ metadata:
 spec:
   parentRefs:
     - name: moderserver-gateway
-      namespace: nginx-gateway
+      namespace: gateway
       sectionName: https
   hostnames:
     - ${HOST}
@@ -114,11 +115,35 @@ if ! grep -q "ModerServer Root CA" <<< "$(openssl x509 -in "${ROOT_CA}" -noout -
 fi
 echo "    [PASS] http://${DOMAIN}/ca.crt serves the root CA certificate."
 
-# 3. HTTPS on the node's port 443 reaches an application through its HTTPRoute,
-# with a certificate that a device trusting the root CA accepts
+# 3. The login page accepts the first user with the password set at
+# installation, and no other
+ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD="\(.*\)"$/\1/p' "${INSTALL_CONF:-/dev/null}")"
+if [ -z "${ADMIN_PASSWORD}" ]; then
+  # A machine installed without a configuration: the password it runs with
+  ADMIN_PASSWORD="$(kubectl exec -n lldap deploy/lldap -- printenv LLDAP_LDAP_USER_PASS)"
+fi
+AUTH_HOST="auth.${DOMAIN}"
+login() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert "${ROOT_CA}" -c "${COOKIES}" \
+    --resolve "${AUTH_HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"admin\",\"password\":\"$1\",\"keepMeLoggedIn\":false}" \
+    "https://${AUTH_HOST}:${GATEWAY_HTTPS_PORT}/api/firstfactor" || true
+}
+REFUSED_CODE="$(login "not-the-password")"
+LOGIN_CODE="$(login "${ADMIN_PASSWORD}")"
+if [ "${LOGIN_CODE}" != "200" ] || [ "${REFUSED_CODE}" != "401" ]; then
+  echo "FAIL: https://${AUTH_HOST} returned '${LOGIN_CODE}' for the password set at installation and '${REFUSED_CODE}' for another (expected 200 and 401)." >&2
+  exit 1
+fi
+echo "    [PASS] The first user logs in on https://${AUTH_HOST} with the password set at installation."
+
+# 4. HTTPS on the node's port 443 reaches an application through its HTTPRoute,
+# with a certificate that a device trusting the root CA accepts. The first
+# user is an administrator, who reaches every address once logged in.
 HTTPS_CODE=""
 for _ in $(seq 1 30); do
-  HTTPS_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --cacert "${ROOT_CA}" \
+  HTTPS_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --cacert "${ROOT_CA}" -b "${COOKIES}" \
     --resolve "${HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
     "https://${HOST}:${GATEWAY_HTTPS_PORT}/" || true)
   if [ "${HTTPS_CODE}" = "200" ]; then
@@ -127,12 +152,12 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 if [ "${HTTPS_CODE}" != "200" ]; then
-  echo "FAIL: https://${HOST}/ returned '${HTTPS_CODE}' through the gateway (expected 200 with a certificate of the root CA)." >&2
+  echo "FAIL: https://${HOST}/ returned '${HTTPS_CODE}' through the gateway to the administrator (expected 200 with a certificate of the root CA)." >&2
   exit 1
 fi
 echo "    [PASS] https://${HOST} is served on port 443 with a certificate of the root CA."
 
-# 4. Plain HTTP is never served: port 80 redirects to HTTPS
+# 5. Plain HTTP is never served: port 80 redirects to HTTPS
 HTTP_RESULT=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 5 \
   --resolve "${HOST}:${GATEWAY_HTTP_PORT}:${GATEWAY_ADDRESS}" \
   "http://${HOST}:${GATEWAY_HTTP_PORT}/" || true)
@@ -145,36 +170,15 @@ case "${HTTP_RESULT}" in
 esac
 echo "    [PASS] Plain HTTP on port 80 redirects to HTTPS."
 
-# 5. The login page accepts the first user with the password set at
-# installation, and no other
-ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD="\(.*\)"$/\1/p' "${INSTALL_CONF:-/dev/null}")"
-if [ -n "${ADMIN_PASSWORD}" ]; then
-  AUTH_HOST="auth.${DOMAIN}"
-  login() {
-    curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert "${ROOT_CA}" \
-      --resolve "${AUTH_HOST}:${GATEWAY_HTTPS_PORT}:${GATEWAY_ADDRESS}" \
-      -H 'Content-Type: application/json' \
-      -d "{\"username\":\"admin\",\"password\":\"$1\",\"keepMeLoggedIn\":false}" \
-      "https://${AUTH_HOST}:${GATEWAY_HTTPS_PORT}/api/firstfactor" || true
-  }
-  LOGIN_CODE="$(login "${ADMIN_PASSWORD}")"
-  REFUSED_CODE="$(login "not-the-password")"
-  if [ "${LOGIN_CODE}" != "200" ] || [ "${REFUSED_CODE}" != "401" ]; then
-    echo "FAIL: https://${AUTH_HOST} returned '${LOGIN_CODE}' for the password set at installation and '${REFUSED_CODE}' for another (expected 200 and 401)." >&2
-    exit 1
-  fi
-  echo "    [PASS] The first user logs in on https://${AUTH_HOST} with the password set at installation."
-fi
-
-# 6. The data plane can be updated: its pod holds the node's ports 80 and 443,
+# 6. The gateway can be updated: its pod holds the node's ports 80 and 443,
 # so a rollout only completes if the old pod is stopped before the new one starts
-DATA_PLANE=$(kubectl get deployment -n nginx-gateway -l gateway.networking.k8s.io/gateway-name=moderserver-gateway -o name)
-kubectl rollout restart -n nginx-gateway "${DATA_PLANE}" >/dev/null
-if ! kubectl rollout status -n nginx-gateway "${DATA_PLANE}" --timeout=120s >/dev/null; then
-  echo "FAIL: the gateway data plane did not complete a rollout." >&2
-  kubectl get pods -n nginx-gateway -o wide >&2 || true
+GATEWAY=$(kubectl get deployment -n gateway -l app.kubernetes.io/component=gateway -o name)
+kubectl rollout restart -n gateway "${GATEWAY}" >/dev/null
+if ! kubectl rollout status -n gateway "${GATEWAY}" --timeout=120s >/dev/null; then
+  echo "FAIL: the gateway did not complete a rollout." >&2
+  kubectl get pods -n gateway -o wide >&2 || true
   exit 1
 fi
-echo "    [PASS] The gateway data plane completes a rollout."
+echo "    [PASS] The gateway completes a rollout."
 
 echo "--> [PASS] Gateway routing and TLS validation succeeded."

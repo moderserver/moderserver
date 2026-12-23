@@ -9,7 +9,8 @@ tls-san:
   - "localhost"
 
 # Disable default components superseded by the platform Gateway API stack
-# (NGINX Gateway Fabric publishes the Gateway on host ports 80/443)
+# (the traefik component of the platform, pinned in Git like the others,
+# publishes the Gateway on host ports 80/443)
 disable:
   - traefik
   - servicelb

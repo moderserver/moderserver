@@ -60,7 +60,7 @@ echo "    [PASS] Privileged pods are rejected by default."
 # 4. Verify network isolation: an arbitrary pod cannot reach platform internals
 echo "    Checking network isolation of platform services..."
 NP_POD="e2e-netpol-check"
-NP_SCRIPT='for t in source-controller.flux-system:80 moderserver-gateway-nginx.nginx-gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
+NP_SCRIPT='for t in source-controller.flux-system:80 traefik.gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
 kubectl delete pod "${NP_POD}" --ignore-not-found=true >/dev/null 2>&1
 kubectl run "${NP_POD}" \
   --image="${TEST_IMAGE}" \
@@ -76,7 +76,7 @@ fi
 NP_RESULT=$(kubectl logs "${NP_POD}")
 kubectl delete pod "${NP_POD}" >/dev/null 2>&1
 EXPECTED_RESULT="BLOCKED source-controller.flux-system:80
-OPEN moderserver-gateway-nginx.nginx-gateway:443"
+OPEN traefik.gateway:443"
 if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
   echo "FAIL: Unexpected network reachability from an unprivileged pod:" >&2
   echo "${NP_RESULT}" >&2
@@ -103,7 +103,7 @@ EGRESS_RESULT=$(
   egress_of flux-system/source-controller "${NODE_IP}:6443" "${NODE_IP}:10250"
   egress_of flux-system/helm-controller "source-controller.flux-system:80" "${NODE_IP}:6443" "${NODE_IP}:10250"
   egress_of cert-manager/cert-manager "${NODE_IP}:6443" "${NODE_IP}:10250" "source-controller.flux-system:80"
-  egress_of nginx-gateway/moderserver-gateway-nginx "${NODE_IP}:6443" "${NODE_IP}:10250"
+  egress_of gateway/traefik "${NODE_IP}:6443" "${NODE_IP}:10250"
 )
 EXPECTED_EGRESS="OPEN flux-system/source-controller ${NODE_IP}:6443
 BLOCKED flux-system/source-controller ${NODE_IP}:10250
@@ -113,8 +113,8 @@ BLOCKED flux-system/helm-controller ${NODE_IP}:10250
 OPEN cert-manager/cert-manager ${NODE_IP}:6443
 BLOCKED cert-manager/cert-manager ${NODE_IP}:10250
 BLOCKED cert-manager/cert-manager source-controller.flux-system:80
-BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:6443
-BLOCKED nginx-gateway/moderserver-gateway-nginx ${NODE_IP}:10250"
+OPEN gateway/traefik ${NODE_IP}:6443
+BLOCKED gateway/traefik ${NODE_IP}:10250"
 if [ "${EGRESS_RESULT}" != "${EXPECTED_EGRESS}" ]; then
   echo "FAIL: Unexpected egress from platform pods (expected <, found >):" >&2
   diff <(echo "${EXPECTED_EGRESS}") <(echo "${EGRESS_RESULT}") >&2 || true
@@ -180,7 +180,7 @@ if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
 fi
 
 # 9. Verify the node answers for the names of the applications (DNS, port 53)
-APP_NAME="e2e.$(kubectl get httproute -n nginx-gateway root-ca -o jsonpath='{.spec.hostnames[0]}')"
+APP_NAME="e2e.$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')"
 NODE_ADDRESS=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 NAME_ANSWER=""
 for _ in $(seq 1 20); do

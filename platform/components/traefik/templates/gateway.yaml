@@ -2,11 +2,11 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: moderserver-gateway
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  gatewayClassName: nginx
+  gatewayClassName: traefik
   listeners:
     # Only the redirect to HTTPS below attaches here, so no other namespace
     # can serve plain HTTP.
@@ -31,11 +31,11 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: moderserver-gateway-tls
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  commonName: {{ printf "gateway.%s" (include "nginx-gateway-fabric.domain" .) | quote }}
+  commonName: {{ printf "gateway.%s" (include "traefik.domain" .) | quote }}
   secretName: moderserver-gateway-tls
   duration: 2160h
   renewBefore: 360h
@@ -43,7 +43,7 @@ spec:
     name: moderserver-ca
     kind: ClusterIssuer
   dnsNames:
-    {{- $domain := include "nginx-gateway-fabric.domain" . }}
+    {{- $domain := include "traefik.domain" . }}
     {{- range (list (printf "*.%s" $domain) $domain "localhost" | uniq) }}
     - {{ . | quote }}
     {{- end }}
@@ -54,7 +54,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: https-redirect
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:

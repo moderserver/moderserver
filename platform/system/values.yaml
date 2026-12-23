@@ -31,10 +31,10 @@ components:
     dependsOn:
       - cert-manager
 
-  nginx-gateway-fabric:
+  traefik:
     enabled: true
-    path: platform/components/nginx-gateway-fabric
-    namespace: nginx-gateway
+    path: platform/components/traefik
+    namespace: gateway
     dependsOn:
       - gateway-api
       - cluster-issuers
@@ -57,7 +57,7 @@ components:
       - moderserver-authelia
       - moderserver-apps
     dependsOn:
-      - nginx-gateway-fabric
+      - traefik
 
   # Single sign-on for the applications
   authelia:

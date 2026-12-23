@@ -21,7 +21,7 @@
 UPSTREAM_MANIFESTS=(
   "flux|https://github.com/fluxcd/flux2/releases/download/{v}/install.yaml"
   "cert-manager|https://github.com/cert-manager/cert-manager/releases/download/{v}/cert-manager.yaml"
-  "nginx-gateway-fabric|https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v{v}/deploy/default/deploy.yaml"
+  "traefik|https://raw.githubusercontent.com/traefik/traefik/{v}/docs/content/reference/dynamic-configuration/kubernetes-gateway-rbac.yml"
   "system-upgrade-controller|https://github.com/rancher/system-upgrade-controller/releases/download/{v}/system-upgrade-controller.yaml"
 )
 

@@ -649,10 +649,10 @@ wait_for_platform() {
 
   # 3. The Gateway must be programmed by its data plane, not merely declared
   log_info "Waiting for the platform Gateway to be programmed..."
-  if ! "${kubectl[@]}" wait --for=condition=Programmed gateway/moderserver-gateway -n nginx-gateway --timeout=180s; then
+  if ! "${kubectl[@]}" wait --for=condition=Programmed gateway/moderserver-gateway -n gateway --timeout=180s; then
     log_error "Gateway 'moderserver-gateway' was not programmed within timeout."
-    "${kubectl[@]}" describe gateway -n nginx-gateway moderserver-gateway >&2 || true
-    "${kubectl[@]}" get pods -n nginx-gateway -o wide >&2 || true
+    "${kubectl[@]}" describe gateway -n gateway moderserver-gateway >&2 || true
+    "${kubectl[@]}" get pods -n gateway -o wide >&2 || true
     exit 1
   fi
 

@@ -29,8 +29,8 @@ KSV-0114
 KSV-0024
 
 # KSV-0056: role can manage Services.
-# The gateway controller creates the Service of the NGINX data plane it
-# provisions. The permission is a namespaced Role limited to nginx-gateway.
+# cert-manager creates a Service to answer a certificate authority that checks
+# a name over HTTP (ACME challenges). The ClusterRole is the upstream one.
 KSV-0056
 
 # --- Vulnerabilities in upstream binaries -----------------------------------

@@ -11,4 +11,4 @@ metadata:
     {{- include "common.labels.standard" . | nindent 4 }}
 data:
   moderserver.override: |
-    rewrite name regex (.*\.)?{{ include "dns.domain" . | replace "." "\\." }}\.$ moderserver-gateway-nginx.nginx-gateway.svc.cluster.local answer auto
+    rewrite name regex (.*\.)?{{ include "dns.domain" . | replace "." "\\." }}\.$ traefik.gateway.svc.cluster.local answer auto

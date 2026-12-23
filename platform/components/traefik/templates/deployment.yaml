@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: gateway
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 1
+  # The pod holds the node's ports 80 and 443, so a new pod cannot start next
+  # to the old one: replace it instead of rolling it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.matchLabels" . | nindent 8 }}
+        # What the network policies of the other namespaces select
+        app.kubernetes.io/component: gateway
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum | trunc 16 | quote }}
+    spec:
+      serviceAccountName: {{ include "common.names.fullname" . }}
+      enableServiceLinks: false
+      securityContext:
+        {{- include "common.security.pod" (dict) | nindent 8 }}
+      containers:
+        - name: traefik
+          image: {{ include "common.images.ref" (dict "ctx" . "name" "traefik") | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --entryPoints.web.address=:80
+            - --entryPoints.websecure.address=:443
+            # No route can leave the login out: it is set on the entry point
+            - --entryPoints.websecure.http.middlewares=login@file
+            # No limit on the time a request takes to arrive: by default Traefik
+            # cuts it after 60 seconds, which stops a large upload on a slow link
+            - --entryPoints.websecure.transport.respondingTimeouts.readTimeout=0
+            - --entryPoints.ping.address=:8080
+            - --ping.entryPoint=ping
+            - --providers.kubernetesGateway
+            - --providers.file.filename=/etc/traefik/dynamic.yaml
+            # Nothing is sent outside: no version check, no usage statistics
+            - --global.checkNewVersion=false
+            - --global.sendAnonymousUsage=false
+          ports:
+            # A home server has no cloud load balancer: publish the Gateway
+            # listeners directly on the node's ports 80 and 443.
+            - name: web
+              containerPort: 80
+              hostPort: 80
+            - name: websecure
+              containerPort: 443
+              hostPort: 443
+            - name: ping
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: ping
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: ping
+            periodSeconds: 30
+          securityContext:
+            {{- include "common.security.container" (dict) | nindent 12 }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/traefik
+              readOnly: true
+      {{- include "common.scheduling.controlPlane" . | nindent 6 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}

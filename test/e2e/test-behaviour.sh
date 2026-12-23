@@ -24,8 +24,6 @@ set -euo pipefail
 #   R5. A user reaches the applications of their groups, administrators all.
 # (R3, an application is ready to use right after installation, is checked per
 # application in the catalog.)
-# R1 and R2 are not met yet: their checks must fail, and the day one passes
-# this script asks to make it required.
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
 
@@ -35,10 +33,12 @@ export KUBECONFIG
 
 GATEWAY_ADDRESS="${GATEWAY_ADDRESS:-127.0.0.1}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
-DOMAIN=$(kubectl get httproute -n nginx-gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
+DOMAIN=$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
 APP="e2e-app"
-APP_URL="https://${APP}.${DOMAIN}:${GATEWAY_HTTPS_PORT}"
-AUTH_URL="https://auth.${DOMAIN}:${GATEWAY_HTTPS_PORT}"
+# The addresses as a device of the home uses them, on port 443: the port the
+# gateway of the machine under test is reached on is given to request() only
+APP_URL="https://${APP}.${DOMAIN}"
+AUTH_URL="https://auth.${DOMAIN}"
 PASSWORD="e2e-behaviour-1"
 
 echo "--> [E2E] Verifying what docs/how-it-works.md says about logging in and groups..."
@@ -110,17 +110,13 @@ app_login() {
     "${AUTH_URL}/api/oidc/authorization?response_type=code&client_id=${APP}&scope=openid+groups&state=e2e-behaviour&redirect_uri=https%3A%2F%2F${APP}.${DOMAIN}%2Flogin"
 }
 
-met() {
-  echo "    [PASS] $1"
+# page <user>: what the gateway answers that user for the test application
+page() {
+  request -o /dev/null -w '%{http_code}' -b "${WORK_DIR}/cookies-$1" "${APP_URL}/" || true
 }
 
-# not_met <id> <whether its check passed> <text>
-not_met() {
-  if [[ "$2" == "true" ]]; then
-    echo "FAIL: $1 is met now: make this check required." >&2
-    exit 1
-  fi
-  echo "    [NOT MET] $3"
+met() {
+  echo "    [PASS] $1"
 }
 
 # The test application: a page behind the gateway, and its registration the way
@@ -182,7 +178,7 @@ metadata:
 spec:
   parentRefs:
     - name: moderserver-gateway
-      namespace: nginx-gateway
+      namespace: gateway
       sectionName: https
   hostnames:
     - ${APP}.${DOMAIN}
@@ -230,37 +226,39 @@ if [[ "${INSIDE}" != *code=* || "${OUTSIDE}" != *error=access_denied* || "${ADMI
   echo "FAIL: R5: the login page answered '${INSIDE}' to a member of the group, '${OUTSIDE}' to a user outside it and '${ADMIN}' to the administrator (expected a code, access_denied and a code)." >&2
   exit 1
 fi
-met "R5: a member of the group ${APP} and the administrator log in to the application, a user outside the group is refused."
+INSIDE=$(page e2e-inside)
+ADMIN=$(page admin)
+if [[ "${INSIDE}" != 200 || "${ADMIN}" != 200 ]]; then
+  echo "FAIL: R5: ${APP_URL}/ answered '${INSIDE}' to a member of the group and '${ADMIN}' to the administrator (expected 200 and 200)." >&2
+  exit 1
+fi
+met "R5: a member of the group ${APP} and the administrator reach the application and log in to it; the login of a user outside the group is refused."
 
-# R1. A visitor who is not logged in reaches no application
-PAGE=""
-for _ in $(seq 1 30); do
-  PAGE=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "${APP_URL}/" || true)
-  if [[ "${PAGE}" == 200* || "${PAGE}" == 30* ]]; then
-    break
-  fi
-  sleep 3
-done
-case "${PAGE}" in
-  30*"https://auth.${DOMAIN}"*) R1=true ;;
-  200*) R1=false ;;
-  *)
-    echo "FAIL: R1: ${APP_URL}/ answered '${PAGE}' (expected the page, or a redirect to the login page)." >&2
+# R1. A visitor who is not logged in reaches no application: they are sent to
+# the login page. Checked on every address the server serves over HTTPS, the
+# platform's and each application's; the login page itself is the one address
+# that must answer them.
+ADDRESSES=$(kubectl get httproute -A -o json | jq -r --arg login "auth.${DOMAIN}" \
+  '.items[] | select(any(.spec.parentRefs[]; .sectionName == "https")) | .spec.hostnames[] | select(. != $login)' | sort -u)
+if ! grep -qx "${APP}.${DOMAIN}" <<< "${ADDRESSES}"; then
+  echo "FAIL: R1: the address of the test application is not among the addresses of the server: ${ADDRESSES}" >&2
+  exit 1
+fi
+for ADDRESS in ${ADDRESSES}; do
+  PAGE=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "https://${ADDRESS}/" || true)
+  if [[ "${PAGE}" != 30*"https://auth.${DOMAIN}"* ]]; then
+    echo "FAIL: R1: https://${ADDRESS}/ answered '${PAGE}' to a visitor who is not logged in (expected a redirect to the login page)." >&2
     exit 1
-    ;;
-esac
-not_met R1 "${R1}" "R1: a visitor who is not logged in gets the page of the application (answer: ${PAGE})."
+  fi
+done
+met "R1: a visitor who is not logged in is sent to the login page on every address: $(echo ${ADDRESSES})."
 
 # R2. A user who is not in the group of an application does not reach it
-PAGE=$(request -o /dev/null -w '%{http_code}' -b "${WORK_DIR}/cookies-e2e-outside" "${APP_URL}/" || true)
-case "${PAGE}" in
-  403) R2=true ;;
-  200) R2=false ;;
-  *)
-    echo "FAIL: R2: ${APP_URL}/ answered '${PAGE}' to a user outside the group (expected the page, or 403)." >&2
-    exit 1
-    ;;
-esac
-not_met R2 "${R2}" "R2: a user outside the group gets the page of the application (answer: ${PAGE})."
+PAGE=$(page e2e-outside)
+if [[ "${PAGE}" != 403 ]]; then
+  echo "FAIL: R2: ${APP_URL}/ answered '${PAGE}' to a user outside the group (expected 403)." >&2
+  exit 1
+fi
+met "R2: a user outside the group ${APP} does not reach the application."
 
 echo "--> [PASS] Behaviour checks done."

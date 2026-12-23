@@ -22,10 +22,33 @@ data:
         address: ldap://lldap.lldap.svc.cluster.local:3890
         base_dn: dc=moderserver
         user: uid=authelia,ou=people,dc=moderserver
+    # The gateway shows every request to Authelia first (forward
+    # authentication). A visitor who is not logged in is sent to the login
+    # page; a user no rule lets in is refused.
+    # one_factor: password only until the server can send email; registering a
+    # second factor needs a one-time code that only email can deliver to the
+    # owner
     access_control:
-      # Password only until the server can send email: registering a second
-      # factor needs a one-time code that only email can deliver to the owner
-      default_policy: one_factor
+      default_policy: deny
+      rules:
+        # The login page itself
+        - domain: {{ printf "auth.%s" $domain | quote }}
+          policy: bypass
+        # The users page, where each user also sets their own details
+        - domain: {{ printf "users.%s" $domain | quote }}
+          policy: one_factor
+        # The administrators use everything
+        - domain:
+            - {{ $domain | quote }}
+            - {{ printf "*.%s" $domain | quote }}
+          policy: one_factor
+          subject: 'group:lldap_admin'
+        # An application is open to the members of the group of its name
+        {{- range $name, $_ := .Values.apps }}
+        - domain: {{ printf "%s.%s" $name $domain | quote }}
+          policy: one_factor
+          subject: {{ printf "group:%s" $name | quote }}
+        {{- end }}
     session:
       cookies:
         - domain: {{ $domain | quote }}

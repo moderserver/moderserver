@@ -1,12 +1,12 @@
 # The root CA certificate, for the devices of the home to trust the server:
 # http://<domain>/ca.crt. It is the one address served over plain HTTP, as a
 # device cannot verify HTTPS before it has the certificate.
-{{- $host := include "nginx-gateway-fabric.domain" . }}
+{{- $host := include "traefik.domain" . }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: root-ca
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
@@ -33,7 +33,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: root-ca
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 data:
@@ -67,7 +67,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: root-ca
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     app.kubernetes.io/name: root-ca
     app.kubernetes.io/part-of: moderserver
@@ -84,10 +84,10 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
-        {{- include "common.security.pod" (dict "uid" 101 "gid" 1001) | nindent 8 }}
+        {{- include "common.security.pod" (dict) | nindent 8 }}
       containers:
         - name: nginx
-          image: {{ include "common.images.ref" (dict "ctx" . "name" "nginx-gateway-fabric-nginx") | quote }}
+          image: {{ include "common.images.ref" (dict "ctx" . "name" "traefik-root-ca") | quote }}
           imagePullPolicy: IfNotPresent
           command:
             - nginx
@@ -109,7 +109,7 @@ spec:
               port: http
             periodSeconds: 30
           securityContext:
-            {{- include "common.security.container" (dict "uid" 101 "gid" 1001) | nindent 12 }}
+            {{- include "common.security.container" (dict) | nindent 12 }}
           resources:
             requests:
               cpu: 5m
@@ -137,7 +137,7 @@ spec:
         # certificate; only that one is mounted, not the key next to it
         - name: ca
           secret:
-            secretName: agent-tls
+            secretName: moderserver-gateway-tls
             items:
               - key: ca.crt
                 path: ca.crt
@@ -146,7 +146,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: root-ca
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     app.kubernetes.io/name: root-ca
     app.kubernetes.io/part-of: moderserver
@@ -162,7 +162,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: root-ca
-  namespace: nginx-gateway
+  namespace: gateway
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
@@ -175,7 +175,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              gateway.networking.k8s.io/gateway-name: moderserver-gateway
+              {{- include "common.labels.matchLabels" . | nindent 14 }}
       ports:
         - protocol: TCP
           port: 8080

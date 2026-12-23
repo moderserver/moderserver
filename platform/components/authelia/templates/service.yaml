@@ -23,7 +23,7 @@ metadata:
 spec:
   parentRefs:
     - name: moderserver-gateway
-      namespace: nginx-gateway
+      namespace: gateway
       sectionName: https
   hostnames:
     - {{ printf "auth.%s" (include "authelia.domain" .) | quote }}

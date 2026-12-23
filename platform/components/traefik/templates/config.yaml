@@ -1,0 +1,18 @@
+# What Traefik does with a request besides routing it. The routes themselves
+# are the Gateway API resources of the applications.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: gateway
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+data:
+  dynamic.yaml: |
+    http:
+      middlewares:
+        # Every request is first shown to the login service, which lets it
+        # through, sends the visitor to the login page, or refuses it
+        login:
+          forwardAuth:
+            address: http://authelia.authelia.svc.cluster.local/api/authz/forward-auth

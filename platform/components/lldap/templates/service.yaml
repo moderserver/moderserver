@@ -26,7 +26,7 @@ metadata:
 spec:
   parentRefs:
     - name: moderserver-gateway
-      namespace: nginx-gateway
+      namespace: gateway
       sectionName: https
   hostnames:
     - {{ printf "users.%s" (include "lldap.domain" .) | quote }}

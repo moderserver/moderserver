@@ -21,7 +21,6 @@ CRD_SOURCES=(
   "flux|crds/flux.crds.yaml|https://github.com/fluxcd/flux2/releases/download/{v}/install.yaml|source.toolkit.fluxcd.io helm.toolkit.fluxcd.io"
   "cert-manager|crds/cert-manager.crds.yaml|https://github.com/cert-manager/cert-manager/releases/download/{v}/cert-manager.crds.yaml"
   "gateway-api|crds/gateway-api-crds.yaml|https://github.com/kubernetes-sigs/gateway-api/releases/download/{v}/standard-install.yaml"
-  "nginx-gateway-fabric|crds/crds.yaml|https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v{v}/deploy/crds.yaml"
   "system-upgrade-controller|templates/crd.yaml|https://github.com/rancher/system-upgrade-controller/releases/download/{v}/crd.yaml"
 )
 
