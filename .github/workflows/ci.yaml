@@ -170,7 +170,7 @@ jobs:
       - name: Install QEMU & Virtualization Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf dosfstools mtools
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
           fi

@@ -110,9 +110,20 @@ app_login() {
     "${AUTH_URL}/api/oidc/authorization?response_type=code&client_id=${APP}&scope=openid+groups&state=e2e-behaviour&redirect_uri=https%3A%2F%2F${APP}.${DOMAIN}%2Flogin"
 }
 
-# page <user>: what the gateway answers that user for the test application
+# page <user>: what the gateway answers that user for the test application.
+# The test application answers one connection at a time: a request that
+# arrives while it starts listening again gets an error of the gateway (5xx),
+# and is asked again.
 page() {
-  request -o /dev/null -w '%{http_code}' -b "${WORK_DIR}/cookies-$1" "${APP_URL}/" || true
+  local code=""
+  for _ in $(seq 1 10); do
+    code=$(request -o /dev/null -w '%{http_code}' -b "${WORK_DIR}/cookies-$1" "${APP_URL}/" || true)
+    if [[ "${code}" != 5* ]]; then
+      break
+    fi
+    sleep 1
+  done
+  echo "${code}"
 }
 
 met() {
