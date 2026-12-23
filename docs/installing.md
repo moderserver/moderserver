@@ -35,8 +35,8 @@ Applications are served at `https://<app>.<domain>`; the default domain is
 and forwards every other question: in the router, set the address of the
 server as the DNS server of the home network (DHCP settings).
 
-Certificates are issued by the server's own CA. Install its certificate once
-on each device, from `http://moderserver.home.arpa/ca.crt` (the domain itself).
+Certificates are issued by the server's own CA, which devices do not know:
+the browser shows a warning to accept.
 
 ## Several servers
 

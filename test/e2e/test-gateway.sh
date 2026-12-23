@@ -29,7 +29,7 @@ GATEWAY_HTTP_PORT="${GATEWAY_HTTP_PORT:-80}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
 # The platform serves no application by itself: the test routes one of its own,
 # under the domain of the server
-DOMAIN=$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
+DOMAIN=$(kubectl get certificate -n gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[1]}')
 HOST="e2e.${DOMAIN}"
 APP_NAMESPACE="e2e-gateway"
 
@@ -99,21 +99,8 @@ spec:
           port: 80
 EOF_APP
 
-# 2. The root CA certificate is served over plain HTTP, for devices to install
-for _ in $(seq 1 30); do
-  curl -sf -o "${ROOT_CA}" --max-time 5 \
-    --resolve "${DOMAIN}:${GATEWAY_HTTP_PORT}:${GATEWAY_ADDRESS}" \
-    "http://${DOMAIN}:${GATEWAY_HTTP_PORT}/ca.crt" || true
-  if openssl x509 -in "${ROOT_CA}" -noout 2>/dev/null; then
-    break
-  fi
-  sleep 3
-done
-if ! grep -q "ModerServer Root CA" <<< "$(openssl x509 -in "${ROOT_CA}" -noout -subject 2>/dev/null)"; then
-  echo "FAIL: http://${DOMAIN}/ca.crt does not serve the ModerServer Root CA certificate." >&2
-  exit 1
-fi
-echo "    [PASS] http://${DOMAIN}/ca.crt serves the root CA certificate."
+# 2. The certificate of the root CA, which a device has to trust
+kubectl get clustertrustbundle moderserver-ca -o jsonpath='{.spec.trustBundle}' > "${ROOT_CA}"
 
 # 3. The login page accepts the first user with the password set at
 # installation, and no other

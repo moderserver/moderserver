@@ -180,7 +180,7 @@ if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
 fi
 
 # 9. Verify the node answers for the names of the applications (DNS, port 53)
-APP_NAME="e2e.$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')"
+APP_NAME="e2e.$(kubectl get certificate -n gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[1]}')"
 NODE_ADDRESS=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 NAME_ANSWER=""
 for _ in $(seq 1 20); do

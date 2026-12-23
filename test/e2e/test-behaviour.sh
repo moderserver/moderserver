@@ -33,7 +33,7 @@ export KUBECONFIG
 
 GATEWAY_ADDRESS="${GATEWAY_ADDRESS:-127.0.0.1}"
 GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
-DOMAIN=$(kubectl get httproute -n gateway root-ca -o jsonpath='{.spec.hostnames[0]}')
+DOMAIN=$(kubectl get certificate -n gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[1]}')
 APP="e2e-app"
 # The addresses as a device of the home uses them, on port 443: the port the
 # gateway of the machine under test is reached on is given to request() only

@@ -684,9 +684,7 @@ print_demo_banner() {
   echo -e "  ${COLOR_INFO}Gateway HTTPS:${COLOR_RESET}     port ${PORT_HTTPS} (HTTP on ${PORT_HTTP} only redirects to HTTPS)"
   echo -e "  ${COLOR_INFO}Kubeconfig:${COLOR_RESET}        ${KUBECONFIG_OUT}"
   echo ""
-  echo -e "  The gateway routes by hostname and no application is installed yet. The"
-  echo -e "  root CA certificate that applications are served with:"
-  echo -e "    http://${DOMAIN}:${PORT_HTTP}/ca.crt"
+  echo -e "  The gateway routes by hostname and no application is installed yet."
   echo ""
   if [[ "${PORT_HTTPS}" != "443" ]]; then
     echo -e "  ${COLOR_INFO}How to browse:${COLOR_RESET} the pages send the browser to each other on port 443."

@@ -36,7 +36,9 @@ for archive in "${LOAD_DIR}"/*.tar; do
   case "${ref}" in
     "${REGISTRY}"/*)
       log_info "Pushing image: ${ref}..."
-      docker push "${ref}"
+      # The registry sometimes refuses the first push of an image it has never
+      # seen and accepts the next one.
+      docker push "${ref}" || { sleep 10; docker push "${ref}"; }
       PUSHED=$((PUSHED + 1))
       ;;
     *)
