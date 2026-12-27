@@ -35,7 +35,7 @@ metadata:
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  commonName: {{ printf "gateway.%s" (include "traefik.domain" .) | quote }}
+  commonName: {{ printf "gateway.%s" (include "common.names.domain" .) | quote }}
   secretName: moderserver-gateway-tls
   duration: 2160h
   renewBefore: 360h
@@ -43,10 +43,9 @@ spec:
     name: moderserver-ca
     kind: ClusterIssuer
   dnsNames:
-    {{- $domain := include "traefik.domain" . }}
-    {{- range (list (printf "*.%s" $domain) $domain "localhost" | uniq) }}
-    - {{ . | quote }}
-    {{- end }}
+    {{- $domain := include "common.names.domain" . }}
+    - {{ printf "*.%s" $domain | quote }}
+    - {{ $domain | quote }}
 ---
 # Plain HTTP is never served: every request on the HTTP listener is redirected
 # to HTTPS. Application routes attach to the https listener only.

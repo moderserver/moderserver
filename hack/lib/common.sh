@@ -124,17 +124,27 @@ component_image_tag() {
 #   Dockerfile        -> <component>
 #   Dockerfile.<sub>  -> <component>-<sub>
 component_image_names() {
-  local comp_dir="$1"
-  local comp_name df suffix
-  comp_name=$(basename "${comp_dir}")
-  find "${comp_dir}" -maxdepth 1 -type f -name 'Dockerfile*' ! -name '*.dockerignore' | LC_ALL=C sort | while IFS= read -r df; do
-    suffix=$(basename "${df}")
-    if [[ "${suffix}" == Dockerfile.* ]]; then
-      echo "${comp_name}-${suffix#Dockerfile.}"
-    else
-      echo "${comp_name}"
-    fi
+  local df
+  component_dockerfiles "$1" | while IFS= read -r df; do
+    dockerfile_image_name "${df}"
   done
+}
+
+# component_dockerfiles <component_dir>: the Dockerfiles of the component
+component_dockerfiles() {
+  find "$1" -maxdepth 1 -type f -name 'Dockerfile*' ! -name '*.dockerignore' | LC_ALL=C sort
+}
+
+# dockerfile_image_name <Dockerfile of a component>: the name of its image
+dockerfile_image_name() {
+  local comp_name suffix
+  comp_name=$(basename "$(dirname "$1")")
+  suffix=$(basename "$1")
+  if [[ "${suffix}" == Dockerfile.* ]]; then
+    echo "${comp_name}-${suffix#Dockerfile.}"
+  else
+    echo "${comp_name}"
+  fi
 }
 
 # use_test_cluster

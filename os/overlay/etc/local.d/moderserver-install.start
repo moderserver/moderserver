@@ -37,8 +37,7 @@
 # volume labelled MODERSERVER (a partition of the installation media or another
 # USB stick). It can set the values of /etc/moderserver/moderserver.conf
 # (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN, ADMIN_PASSWORD, CLUSTER_TOKEN,
-# CLUSTER_SERVER),
-# HOSTNAME, and BULK_DISKS="none" to leave the hard disks alone.
+# CLUSTER_SERVER), and BULK_DISKS="none" to leave the hard disks alone.
 
 set -eu
 
@@ -320,13 +319,10 @@ done
 
 # 8. Identity and networking: DHCP on every wired interface. Node names are
 # unique in a cluster: a server that joins one gets a name of its own from its
-# network card unless the installation configuration gives one.
-NODE_NAME="$(conf_value HOSTNAME)"
-if [ -z "${NODE_NAME}" ]; then
-  NODE_NAME="moderserver"
-  if [ -n "$(conf_value CLUSTER_SERVER)" ]; then
-    NODE_NAME="moderserver-$(cat /sys/class/net/*/address | grep -v '^00:00:00:00:00:00$' | head -n 1 | tr -d ':' | tail -c 7)"
-  fi
+# network card.
+NODE_NAME="moderserver"
+if [ -n "$(conf_value CLUSTER_SERVER)" ]; then
+  NODE_NAME="moderserver-$(cat /sys/class/net/*/address | grep -v '^00:00:00:00:00:00$' | head -n 1 | tr -d ':' | tail -c 7)"
 fi
 echo "${NODE_NAME}" > "${TARGET}/etc/hostname"
 cat << EOF_HOSTS > "${TARGET}/etc/hosts"

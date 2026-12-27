@@ -19,7 +19,5 @@
 # K3s rotates this file itself (50 MB per file, 3 compressed backups, 28 days)
 log: "/var/log/k3s.log"
 
-snapshotter: "overlayfs"
-
 kubelet-arg:
   - "config=/etc/rancher/k3s/kubelet.config"

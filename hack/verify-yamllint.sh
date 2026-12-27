@@ -33,7 +33,7 @@ ensure_yamllint
 
 log_info "Verifying YAML files with yamllint..."
 
-CONFIG="{extends: default, ignore: ['_output/**', '.tmp/**', 'platform/**/templates/**', 'platform/**/crds/**', 'platform/**/charts/**'], rules: {line-length: disable, document-start: disable, truthy: disable, comments: disable}}"
+CONFIG="{extends: default, ignore: ['platform/**/templates/**', 'platform/**/crds/**', 'platform/**/charts/**'], rules: {line-length: disable, document-start: disable, truthy: disable, comments: disable}}"
 
 yamllint -d "${CONFIG}" bootstrap/ platform/
 

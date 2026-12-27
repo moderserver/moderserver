@@ -18,10 +18,9 @@ set -euo pipefail
 # This script is executed by system-upgrade-controller inside a privileged
 # container mounting the host root filesystem at /host.
 
-HOST_ROOT="${HOST_ROOT:-/host}"
-# renovate: datasource=docker depName=alpine
-DEFAULT_TARGET_OS_VERSION="3.25.1"
-TARGET_OS_VERSION="${TARGET_OS_VERSION:-${DEFAULT_TARGET_OS_VERSION}}"
+HOST_ROOT="/host"
+# The version to reach is the one of the plan (templates/os-plan.yaml)
+: "${TARGET_OS_VERSION:?the upgrade plan sets it}"
 
 echo "==> ModerServer GitOps OS Upgrade Runner"
 echo "--> Target Alpine OS Version: ${TARGET_OS_VERSION}"

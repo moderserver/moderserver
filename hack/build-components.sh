@@ -19,16 +19,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 require_tool docker
 
-PUSH="${PUSH:-false}"
 SAVE_DIR="${SAVE_DIR:-}"
 TARGET_COMPONENT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --push)
-      PUSH="true"
-      shift
-      ;;
     --save-dir)
       SAVE_DIR="$2"
       shift 2
@@ -39,7 +34,6 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: $0 [options] [component_name]"
       echo ""
       echo "Options:"
-      echo "  --push              Push built images to registry"
       echo "  --save-dir <path>   Save built image tarballs to directory"
       exit 0
       ;;
@@ -56,11 +50,9 @@ fi
 
 build_component() {
   local comp_dir="$1"
-  local comp_name
-  comp_name=$(basename "${comp_dir}")
 
   local dockerfiles
-  mapfile -t dockerfiles < <(find "${comp_dir}" -maxdepth 1 -type f -name "Dockerfile*" ! -name "*.dockerignore" | sort)
+  mapfile -t dockerfiles < <(component_dockerfiles "${comp_dir}")
   if [[ ${#dockerfiles[@]} -eq 0 ]]; then
     return 0
   fi
@@ -69,13 +61,8 @@ build_component() {
   version=$(component_image_tag "${comp_dir}")
 
   for df in "${dockerfiles[@]}"; do
-    local suffix
-    suffix=$(basename "${df}")
-    local image_name="${comp_name}"
-    if [[ "${suffix}" == Dockerfile.* ]]; then
-      local sub_name="${suffix#Dockerfile.}"
-      image_name="${comp_name}-${sub_name}"
-    fi
+    local image_name
+    image_name=$(dockerfile_image_name "${df}")
 
     local image_tag="${REGISTRY}/${image_name}:${version}"
     log_info "Building image: ${image_tag} from ${df}..."
@@ -89,11 +76,6 @@ build_component() {
       local tar_path="${SAVE_DIR}/${image_name}.tar"
       log_info "Saving image archive to ${tar_path}..."
       docker save "${image_tag}" -o "${tar_path}"
-    fi
-
-    if [[ "${PUSH}" == "true" ]]; then
-      log_info "Pushing image: ${image_tag}..."
-      docker push "${image_tag}"
     fi
 
     log_pass "Built component image: ${image_tag}"

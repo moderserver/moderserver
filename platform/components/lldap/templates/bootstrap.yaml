@@ -1,10 +1,10 @@
-{{- $domain := include "lldap.domain" . }}
+{{- $domain := include "common.names.domain" . }}
 # The accounts the bootstrap script of LLDAP creates and repairs, one file per account
 # (https://github.com/lldap/lldap/blob/main/example_configs/bootstrap/bootstrap.md)
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "common.names.fullname" . }}-bootstrap
+  name: {{ include "common.names.name" . }}-bootstrap
   namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -25,7 +25,7 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "common.names.fullname" $ }}-bootstrap-groups
+  name: {{ include "common.names.name" $ }}-bootstrap-groups
   namespace: lldap
   labels:
     {{- include "common.labels.standard" $ | nindent 4 }}
@@ -39,7 +39,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "common.names.fullname" . }}-bootstrap
+  name: {{ include "common.names.name" . }}-bootstrap
   namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -70,13 +70,13 @@ spec:
           command: ["/app/bootstrap.sh"]
           env:
             - name: LLDAP_URL
-              value: http://{{ include "common.names.fullname" . }}
+              value: http://{{ include "common.names.name" . }}
             - name: LLDAP_ADMIN_USERNAME
               value: admin
             - name: LLDAP_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "common.names.fullname" . }}
+                  name: {{ include "common.names.name" . }}
                   key: admin-password
           securityContext:
             {{- include "common.security.container" (dict "uid" 1000) | nindent 12 }}
@@ -105,14 +105,14 @@ spec:
       volumes:
         - name: accounts
           configMap:
-            name: {{ include "common.names.fullname" . }}-bootstrap
+            name: {{ include "common.names.name" . }}-bootstrap
         {{- if .Values.apps }}
         - name: groups
           configMap:
-            name: {{ include "common.names.fullname" . }}-bootstrap-groups
+            name: {{ include "common.names.name" . }}-bootstrap-groups
         {{- end }}
         - name: secrets
           secret:
-            secretName: {{ include "common.names.fullname" . }}
+            secretName: {{ include "common.names.name" . }}
         - name: tmp
           emptyDir: {}

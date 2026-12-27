@@ -1,4 +1,4 @@
-.PHONY: all help verify-all update-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e setup-host
+.PHONY: all help verify-all update-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e
 
 all: verify-all
 
@@ -11,7 +11,7 @@ help: ## Show this help message
 	@echo "Available targets:"
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
-verify-all: ## Run all static verifications (boilerplate, shellcheck, actionlint, yamllint, renovate, gitleaks, image tags, CRDs)
+verify-all: ## Run all static verifications (boilerplate, shellcheck, actionlint, yamllint, renovate, gitleaks, image tags, CRDs, upstream manifests)
 	./hack/verify-all.sh
 
 update-all: ## Update pinned versions (Renovate) and component CRDs in the working tree
@@ -40,8 +40,5 @@ test-conformance: ## Run Static Conformance on platform components (or COMPONENT
 test-conformance-runtime: ## Deploy platform layer and run live Runtime Conformance analysis
 	./hack/test-conformance-runtime.sh $(NAMESPACE)
 
-test-e2e: ## Install on a QEMU virtual machine and run the E2E suite (node, security, gateway, reboot)
+test-e2e: ## Install on a QEMU virtual machine and run the E2E suite (node, security, CIS, workloads, gateway, logins, reboot)
 	./hack/test-e2e-qemu.sh
-
-setup-host: ## Configure the running Alpine system as a ModerServer host (K3s, OpenRC services)
-	./bootstrap/setup-host.sh

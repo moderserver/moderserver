@@ -4,10 +4,6 @@
 # Restrict kubeconfig permissions to root only (CIS 4.1.1)
 write-kubeconfig-mode: "0600"
 
-tls-san:
-  - "127.0.0.1"
-  - "localhost"
-
 # Disable default components superseded by the platform Gateway API stack
 # (the traefik component of the platform, pinned in Git like the others,
 # publishes the Gateway on host ports 80/443)
@@ -18,12 +14,6 @@ disable:
 
 # K3s rotates this file itself (50 MB per file, 3 compressed backups, 28 days)
 log: "/var/log/k3s.log"
-
-# Minimal footprint native CNI (VXLAN built-in to K3s binary, zero external CNI pods needed)
-flannel-backend: "vxlan"
-
-# Use overlayfs snapshotter for high performance and zero-copy layer sharing
-snapshotter: "overlayfs"
 
 # Enable AES-GCM encryption of Kubernetes Secrets at rest
 secrets-encryption: true
@@ -41,7 +31,8 @@ kube-apiserver-arg:
   - "enable-admission-plugins=NodeRestriction,PodSecurity"
   - "admission-control-config-file=/etc/rancher/k3s/pod-security.yaml"
 
-# Networking ranges
+# Networking ranges (the K3s defaults, written here because the host firewall
+# names them: bootstrap/firewall/nftables.nft)
 cluster-cidr: "10.42.0.0/16"
 service-cidr: "10.43.0.0/16"
 cluster-dns: "10.43.0.10"

@@ -13,22 +13,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Turns an Alpine Linux root filesystem into a ModerServer host.
+# Turns the Alpine Linux root filesystem the installer just wrote into a
+# ModerServer host (see os/overlay). The installer image ships, next to this
+# script, the K3s binary, the container images and the bootstrap manifests.
 #
-#   setup-host.sh                       Configure the running Alpine system
-#   setup-host.sh --root /mnt           Configure a root filesystem mounted at /mnt
-#                                       (used by the installer, see os/overlay)
-#   setup-host.sh --offline-repo DIR    Install packages from local apk repositories
-#                                       only (repeatable; no network access)
+#   setup-host.sh --root /mnt --offline-repo DIR [--offline-repo DIR...]
+#
+#   --root          the mounted root filesystem to configure
+#   --offline-repo  a local apk repository to install the packages from
+#                   (no network access)
 #
 # Every step is required: the script stops at the first failure instead of
 # reporting success on a half-configured host.
 
 set -eu
-
-# renovate: datasource=github-releases depName=k3s-io/k3s
-DEFAULT_K3S_VERSION="v1.37.4+k3s1"
-K3S_VERSION="${K3S_VERSION:-${DEFAULT_K3S_VERSION}}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CORE_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -47,7 +45,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '16,24p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '16,27p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -57,19 +55,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if [ -z "${ROOT}" ] || [ -z "${OFFLINE_REPOS}" ]; then
+  echo "Usage: $0 --root <directory> --offline-repo <directory>..." >&2
+  exit 1
+fi
+
 # Run a command inside the target root filesystem
 in_root() {
-  if [ -z "${ROOT}" ]; then
-    "$@"
-  else
-    chroot "${ROOT}" "$@"
-  fi
+  chroot "${ROOT}" "$@"
 }
 
 # enable_service <service> <runlevel>
 enable_service() {
   if [ ! -e "${ROOT}/etc/init.d/$1" ]; then
-    echo "Service '$1' is not installed in ${ROOT:-/}" >&2
+    echo "Service '$1' is not installed in ${ROOT}" >&2
     exit 1
   fi
   if [ ! -L "${ROOT}/etc/runlevels/$2/$1" ]; then
@@ -77,7 +76,7 @@ enable_service() {
   fi
 }
 
-echo "==> Configuring Alpine Linux host for ModerServer (root: ${ROOT:-/})..."
+echo "==> Configuring Alpine Linux host for ModerServer (root: ${ROOT})..."
 
 # 1. Package repositories: a host installed from the offline installer has no
 #    remote repository yet, and needs one for later GitOps-driven OS upgrades.
@@ -93,17 +92,12 @@ fi
 # 2. Host packages (networking, firmware and tools)
 echo "--> Installing host packages..."
 PACKAGES="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "${SCRIPT_DIR}/host-packages" | tr '\n' ' ')"
-if [ -n "${OFFLINE_REPOS}" ]; then
-  REPO_ARGS="--no-network --repositories-file /dev/null"
-  for repo in ${OFFLINE_REPOS}; do
-    REPO_ARGS="${REPO_ARGS} --repository ${repo}"
-  done
-  # shellcheck disable=SC2086
-  apk add --root "${ROOT:-/}" ${REPO_ARGS} ${PACKAGES}
-else
-  # shellcheck disable=SC2086
-  apk add --root "${ROOT:-/}" --update-cache ${PACKAGES}
-fi
+REPO_ARGS="--no-network --repositories-file /dev/null"
+for repo in ${OFFLINE_REPOS}; do
+  REPO_ARGS="${REPO_ARGS} --repository ${repo}"
+done
+# shellcheck disable=SC2086
+apk add --root "${ROOT}" ${REPO_ARGS} ${PACKAGES}
 
 # 3. Kernel modules (container networking)
 echo "--> Enabling required kernel modules..."
@@ -167,40 +161,16 @@ if [ -n "${CLUSTER_TOKEN}" ]; then
   chmod 600 "${ROOT}/etc/rancher/k3s/config.yaml.d/cluster.yaml"
 fi
 
-# 7. Pinned K3s binary: shipped next to this script by the installer image,
-#    otherwise downloaded and verified against the release checksums.
-echo "--> Installing K3s binary (${K3S_VERSION})..."
+# 7. K3s binary
+echo "--> Installing K3s binary..."
 mkdir -p "${ROOT}/usr/local/bin"
-if [ -f "${SCRIPT_DIR}/k3s" ]; then
-  cp "${SCRIPT_DIR}/k3s" "${ROOT}/usr/local/bin/k3s"
-else
-  ARCH="$(uname -m)"
-  case "${ARCH}" in
-    x86_64) K3S_ARCH="amd64"; K3S_BIN="k3s" ;;
-    aarch64) K3S_ARCH="arm64"; K3S_BIN="k3s-arm64" ;;
-    *) echo "Unsupported architecture: ${ARCH}" >&2; exit 1 ;;
-  esac
-  K3S_RELEASE_URL="https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}"
-  K3S_TMP="$(mktemp -d)"
-  curl -sfL "${K3S_RELEASE_URL}/${K3S_BIN}" -o "${K3S_TMP}/${K3S_BIN}"
-  curl -sfL "${K3S_RELEASE_URL}/sha256sum-${K3S_ARCH}.txt" -o "${K3S_TMP}/sha256sum.txt"
-  EXPECTED_SHA="$(awk -v f="${K3S_BIN}" '$2 == f {print $1}' "${K3S_TMP}/sha256sum.txt")"
-  ACTUAL_SHA="$(sha256sum "${K3S_TMP}/${K3S_BIN}" | cut -d' ' -f1)"
-  if [ -z "${EXPECTED_SHA}" ] || [ "${EXPECTED_SHA}" != "${ACTUAL_SHA}" ]; then
-    echo "K3s binary checksum mismatch (expected '${EXPECTED_SHA}', got '${ACTUAL_SHA}')" >&2
-    exit 1
-  fi
-  cp "${K3S_TMP}/${K3S_BIN}" "${ROOT}/usr/local/bin/k3s"
-  rm -rf "${K3S_TMP}"
-fi
+cp "${SCRIPT_DIR}/k3s" "${ROOT}/usr/local/bin/k3s"
 chmod 755 "${ROOT}/usr/local/bin/k3s"
 
 # 8. Pre-baked K3s and platform container images (imported by K3s at start)
-if [ -d "${SCRIPT_DIR}/images" ]; then
-  echo "--> Staging pre-baked platform container images..."
-  mkdir -p "${ROOT}/var/lib/rancher/k3s/agent/images"
-  cp "${SCRIPT_DIR}/images"/*.tar* "${ROOT}/var/lib/rancher/k3s/agent/images/"
-fi
+echo "--> Staging pre-baked platform container images..."
+mkdir -p "${ROOT}/var/lib/rancher/k3s/agent/images"
+cp "${SCRIPT_DIR}/images"/*.tar* "${ROOT}/var/lib/rancher/k3s/agent/images/"
 
 # 9. Node configuration and GitOps bootstrap
 echo "--> Installing the GitOps bootstrap..."
@@ -208,18 +178,13 @@ mkdir -p "${ROOT}/usr/local/sbin"
 cp "${SCRIPT_DIR}/moderserver-bootstrap.sh" "${ROOT}/usr/local/sbin/moderserver-bootstrap"
 chmod 755 "${ROOT}/usr/local/sbin/moderserver-bootstrap"
 
-GITOPS_BOOTSTRAP="false"
 if [ "${NODE_ROLE}" = "worker" ]; then
   echo "--> Worker node: the platform is installed by the servers of the cluster."
-elif [ -d "${SCRIPT_DIR}/manifests" ]; then
+else
   echo "--> Installing GitOps bootstrap manifests..."
   mkdir -p "${ROOT}/usr/share/moderserver/bootstrap"
   cp "${SCRIPT_DIR}/manifests"/*.yaml "${ROOT}/usr/share/moderserver/bootstrap/"
   cp "${SCRIPT_DIR}/root.yaml" "${ROOT}/usr/share/moderserver/bootstrap/"
-  GITOPS_BOOTSTRAP="true"
-else
-  echo "--> No GitOps bootstrap manifests next to this script: K3s is installed"
-  echo "    without the platform. Build them with 'make build-image' (see os/build-image.sh)."
 fi
 
 # 10. OpenRC services
@@ -248,7 +213,7 @@ enable_service zram-init boot
 enable_service acpid default
 enable_service chronyd default
 enable_service k3s default
-if [ "${GITOPS_BOOTSTRAP}" = "true" ]; then
+if [ "${NODE_ROLE}" = "server" ]; then
   enable_service moderserver-bootstrap default
 fi
 if [ -n "${CLUSTER_TOKEN}" ]; then
@@ -258,11 +223,5 @@ fi
 # 11. No password logins: the node is managed through GitOps and the Kubernetes API
 echo "--> Locking root password login..."
 in_root passwd -l root >/dev/null
-
-# 12. Apply kernel settings immediately when configuring the running system
-if [ -z "${ROOT}" ]; then
-  modprobe -a overlay br_netfilter
-  sysctl -q -p /etc/sysctl.d/99-moderserver.conf
-fi
 
 echo "==> [PASS] Host preparation completed successfully."

@@ -1,23 +1,14 @@
 {{/*
-Expand the name of the chart.
+Name of the component: the name of its chart
 */}}
 {{- define "common.names.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Chart.Name -}}
 {{- end -}}
 
 {{/*
-Create a default fully qualified app name.
+Domain of the server; every address is <name>.<domain>
 */}}
-{{- define "common.names.fullname" -}}
-{{- default .Chart.Name .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
-{{- end -}}
-
-{{/*
-Construct the full hostname: <subdomain>.<clusterDomain>
-*/}}
-{{- define "common.names.host" -}}
-{{- $subdomain := default .Chart.Name .Values.subdomain -}}
+{{- define "common.names.domain" -}}
 {{- $global := default dict .Values.global -}}
-{{- $domain := default "moderserver.home.arpa" $global.domain -}}
-{{- printf "%s.%s" $subdomain $domain -}}
+{{- default "moderserver.home.arpa" $global.domain -}}
 {{- end -}}

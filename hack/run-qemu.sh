@@ -53,19 +53,20 @@ FIRMWARE="${FIRMWARE:-bios}"
 # Directory holding the UEFI firmware; searched in the usual locations when unset
 OVMF_DIR="${OVMF_DIR:-}"
 
-# Seconds to wait for the unattended installation and for a boot to reach K3s
 # Extra blank disks, which the installer prepares as bulk storage
 VM_BULK_DISKS="${VM_BULK_DISKS:-0}"
 # An installation configuration (moderserver.conf) to put on a volume labelled
 # MODERSERVER, as an owner would on a USB stick
 INSTALL_CONF="${INSTALL_CONF:-}"
-INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}"
-BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
+# Seconds to wait for the unattended installation and for a boot to reach K3s
+INSTALL_TIMEOUT=900
+BOOT_TIMEOUT=420
 
 MODE="interactive"
-LOCAL_DEV="${LOCAL_DEV:-true}"
-# The mirror is served over HTTP, which Flux accepts, on the one port besides
-# SSH and HTTPS that its source-controller may reach outside the cluster
+# The machine follows a local mirror of the working tree, not the Git
+# repository of bootstrap/moderserver.conf. The mirror is served over HTTP,
+# which Flux accepts, on the one port besides SSH and HTTPS that its
+# source-controller may reach outside the cluster
 GITOPS_MIRROR_PORT=9418
 # Where the machines reach this host, and where the mirror listens
 HOST_ADDRESS="10.0.2.2"
@@ -94,53 +95,41 @@ vm_address() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --daemon|--background|-d)
+    --daemon)
       MODE="daemon"
       shift
       ;;
-    --stop|stop)
+    --stop)
       MODE="stop"
       shift
       ;;
-    --status|status)
+    --status)
       MODE="status"
       shift
       ;;
-    --wait|wait)
+    --wait)
       MODE="wait"
       shift
       ;;
-    --reboot|reboot)
+    --reboot)
       MODE="reboot"
       shift
       ;;
-    --reinstall|reinstall)
-      MODE="reinstall"
-      shift
-      ;;
-    --sync|sync)
+    --sync)
       MODE="sync"
       shift
-      ;;
-    --load-image)
-      MODE="load-image"
-      LOAD_IMAGE="${2:?--load-image needs an image}"
-      shift 2
-      ;;
-    --dev|--local)
-      LOCAL_DEV="true"
-      shift
-      ;;
-    --prod|--upstream)
-      LOCAL_DEV="false"
-      shift
+      SYNC_IMAGES=()
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        SYNC_IMAGES+=("$1")
+        shift
+      done
       ;;
     --kubeconfig)
       echo "${KUBECONFIG_OUT}"
       exit 0
       ;;
     -h|--help)
-      echo "ModerServer QEMU Machine & Demo Runner"
+      echo "ModerServer QEMU Machine Runner"
       echo ""
       echo "Boots the installer ISO on a blank virtual disk (unattended, offline"
       echo "installation), then boots the installed system from that disk alone."
@@ -150,13 +139,10 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --daemon         Install and start the machine in background and export kubeconfig"
       echo "  $0 --wait           Wait until the platform of the running machine is fully reconciled"
       echo "  $0 --reboot         Gracefully power the running machine off and boot it again from its disk"
-      echo "  $0 --reinstall      Replace the system disk by a blank one and install again, keeping the bulk disks"
-      echo "  $0 --sync           Publish the current working trees (platform and applications) to the running machine's GitOps mirror"
-      echo "  $0 --load-image <image>  Copy an image of the local Docker to the running machine (an application image that is not published)"
+      echo "  $0 --sync [image...]  Publish the current working trees (platform and applications) to the running machine,"
+      echo "                      with the images of the local Docker that are not published"
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
-      echo "  $0 --dev / --local  Follow a local GitOps mirror of this working tree (default)"
-      echo "  $0 --prod           Follow the Git repository configured in bootstrap/moderserver.conf"
       echo "  $0 --kubeconfig     Print path to the generated kubeconfig file"
       echo ""
       echo "Environment:"
@@ -291,7 +277,7 @@ find_uefi_firmware() {
 snapshot_working_tree() {
   local mirror="${RUN_DIR}/git/$1.git" tree="$2" branch="$3"
   if [[ ! -d "${mirror}" ]]; then
-    log_error "No local GitOps mirror found (is a machine running in --dev mode?)."
+    log_error "No local GitOps mirror found (is a machine running?)."
     exit 1
   fi
   local tmp_git_idx="${RUN_DIR}/temp-git-index"
@@ -308,7 +294,7 @@ snapshot_working_tree() {
 }
 
 prepare_git_mirror() {
-  if [[ "${LOCAL_DEV}" != "true" || "${VM_ROLE}" != "server" ]]; then
+  if [[ "${VM_ROLE}" != "server" ]]; then
     return 0
   fi
   require_tool docker
@@ -441,10 +427,7 @@ start_vm() {
   qemu_base_args
 
   # Development options read by bootstrap/moderserver-bootstrap.sh on the node
-  local dev_options="value=moderserver.dev.serial-kubeconfig=true"
-  if [[ "${LOCAL_DEV}" == "true" ]]; then
-    dev_options+=",value=moderserver.dev.gitops-repo-url=${GITOPS_MIRROR_URL}"
-  fi
+  local dev_options="value=moderserver.dev.serial-kubeconfig=true,value=moderserver.dev.gitops-repo-url=${GITOPS_MIRROR_URL}"
 
   local netdev="user,id=net0,hostfwd=tcp:127.0.0.1:${PORT_API}-:6443,hostfwd=tcp:127.0.0.1:${PORT_HTTP}-:80,hostfwd=tcp:127.0.0.1:${PORT_HTTPS}-:443"
   if [[ "${VM_NETWORK}" == "bridge" ]]; then
@@ -674,10 +657,10 @@ wait_for_platform() {
   log_pass "All platform components and pods are verified ready!"
 }
 
-print_demo_banner() {
+print_banner() {
   echo ""
   echo -e "${COLOR_SUCCESS}=====================================================================${COLOR_RESET}"
-  echo -e "${COLOR_SUCCESS}  ModerServer QEMU Virtual Machine is LIVE (Demo Mode)              ${COLOR_RESET}"
+  echo -e "${COLOR_SUCCESS}  ModerServer QEMU Virtual Machine is LIVE                          ${COLOR_RESET}"
   echo -e "${COLOR_SUCCESS}=====================================================================${COLOR_RESET}"
   echo ""
   echo -e "  ${COLOR_INFO}Kubernetes API:${COLOR_RESET}    https://localhost:${PORT_API}"
@@ -702,7 +685,7 @@ print_demo_banner() {
   echo ""
   if [[ -n "${APPS_ROOT}" ]]; then
     echo -e "  ${COLOR_INFO}How to install an application${COLOR_RESET} (from ${APPS_ROOT}):"
-    echo -e "    ./hack/run-qemu.sh --load-image ghcr.io/moderserver/mealie:<version>   # an image that is not published"
+    echo -e "    ./hack/run-qemu.sh --sync ghcr.io/moderserver/mealie:<version>   # an image that is not published"
     echo -e "    helm upgrade --install moderserver-apps ${APPS_ROOT}/system --namespace flux-system \\"
     echo -e "      --set global.domain=${DOMAIN} --set url=${APPS_MIRROR_URL} --set 'install={mealie}'"
     echo ""
@@ -735,11 +718,12 @@ if [[ "${MODE}" == "wait" ]]; then
   exit 0
 fi
 
+# load_image <image>
 # What "kind load docker-image" does for kind: a pod on the node hands the
 # image to its container runtime
-if [[ "${MODE}" == "load-image" ]]; then
+load_image() {
   require_tool docker
-  kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system)
+  local kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system)
   "${kubectl[@]}" delete pod load-image --ignore-not-found >/dev/null
   "${kubectl[@]}" run load-image --image="alpine:${ALPINE_VERSION}" --restart=Never --overrides='{
     "spec": {
@@ -752,15 +736,16 @@ if [[ "${MODE}" == "load-image" ]]; then
     }
   }' >/dev/null
   "${kubectl[@]}" wait --for=condition=Ready pod/load-image --timeout=120s >/dev/null
-  log_info "Copying ${LOAD_IMAGE} to the machine..."
-  docker save "${LOAD_IMAGE}" | "${kubectl[@]}" exec -i load-image -- \
+  log_info "Copying $1 to the machine..."
+  docker save "$1" | "${kubectl[@]}" exec -i load-image -- \
     chroot /host /usr/local/bin/k3s ctr images import -
   "${kubectl[@]}" delete pod load-image >/dev/null
-  log_pass "${LOAD_IMAGE} is on the machine."
-  exit 0
-fi
+}
 
 if [[ "${MODE}" == "sync" ]]; then
+  for image in "${SYNC_IMAGES[@]}"; do
+    load_image "${image}"
+  done
   snapshot_working_tree moderserver "${CORE_ROOT}" "${GITOPS_REVISION}"
   if [[ -n "${APPS_ROOT}" ]]; then
     snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
@@ -784,25 +769,6 @@ if [[ "${MODE}" == "reboot" ]]; then
   exit 0
 fi
 
-# The system disk is replaced by a blank one and ModerServer installed again;
-# the bulk disks stay as they are
-if [[ "${MODE}" == "reinstall" ]]; then
-  if [[ ! -f "${STATE_FILE}" ]]; then
-    log_error "No ModerServer QEMU machine to reinstall (start one with '$0 --daemon')."
-    exit 1
-  fi
-  # shellcheck disable=SC1090
-  source "${STATE_FILE}"
-  if [[ -n "$(vm_pid)" ]]; then
-    power_off_vm
-  fi
-  qemu-img create -f qcow2 "${VM_DISK}" 20G >/dev/null
-  install_vm
-  start_vm
-  wait_for_k8s_node
-  exit 0
-fi
-
 # Ensure previous instance is stopped
 if [[ -f "${PID_FILE}" || -d "${RUN_DIR}" ]]; then
   stop_vm
@@ -814,7 +780,6 @@ prepare_vm_storage
 prepare_git_mirror
 install_vm
 cat > "${STATE_FILE}" <<STATE
-LOCAL_DEV="${LOCAL_DEV}"
 FIRMWARE="${FIRMWARE}"
 STATE
 start_vm
@@ -830,7 +795,7 @@ fi
 
 # Interactive mode
 wait_for_platform
-print_demo_banner
+print_banner
 
 cleanup_interactive() {
   echo ""

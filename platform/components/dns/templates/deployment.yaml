@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "common.names.fullname" . }}
+  name: {{ include "common.names.name" . }}
   namespace: dns
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -77,4 +77,4 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: {{ include "common.names.fullname" . }}
+            name: {{ include "common.names.name" . }}

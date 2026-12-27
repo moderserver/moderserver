@@ -21,8 +21,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXCEPTIONS_FILE="${SCRIPT_DIR}/cis-exceptions.txt"
 
-KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-export KUBECONFIG
+source "${SCRIPT_DIR}/lib.sh"
 
 # renovate: datasource=docker depName=docker.io/aquasec/kube-bench
 KUBE_BENCH_IMAGE="docker.io/aquasec/kube-bench:v0.17.0"

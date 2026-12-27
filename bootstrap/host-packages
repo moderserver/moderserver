@@ -5,9 +5,8 @@
 # Keep this list short: every package here costs disk and attack surface on
 # every node.
 
-# TLS trust store and HTTP client (K3s binary download in standalone setups)
+# TLS trust store
 ca-certificates
-curl
 
 # Packet filtering used by kube-proxy, Flannel and the NetworkPolicy controller
 iptables
@@ -17,9 +16,6 @@ ebtables
 # Host firewall
 nftables
 nftables-openrc
-
-# cgroup inspection tooling
-cgroup-tools
 
 # Time synchronisation (TLS and certificate validity depend on it)
 chrony

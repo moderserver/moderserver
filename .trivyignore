@@ -7,7 +7,7 @@
 
 # KSV-0041: role can manage Secrets.
 # cert-manager stores issued certificates and keys in Secrets; the gateway
-# controller reads and writes the Secrets of the resources it manages.
+# (Traefik) reads the certificates it serves from Secrets.
 KSV-0041
 
 # KSV-0044: role with wildcard verbs on wildcard resources.
@@ -24,8 +24,8 @@ KSV-0046
 KSV-0114
 
 # KSV-0024: container sets host ports.
-# The DNS server serves the home network on the node's port 53; a home server
-# has no load balancer in front of it.
+# The DNS server and the gateway serve the home network on the node's ports
+# (53, 80 and 443); a home server has no load balancer in front of it.
 KSV-0024
 
 # KSV-0056: role can manage Services.

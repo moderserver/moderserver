@@ -22,7 +22,7 @@ Linux and K3s, designed for low-power hardware.
 
 ## Quick start
 
-Requirements: Docker, Helm, QEMU and `kubectl`. ModerServer runs in a virtual
+Requirements: Docker, Helm, QEMU, Python 3 and `kubectl`. ModerServer runs in a virtual
 machine; nothing is installed on the host.
 
 ```bash
@@ -35,7 +35,8 @@ components (the kubeconfig is `_output/kubeconfig.yaml`). Stop the machine with
 `Ctrl+C`.
 
 The virtual machine follows a local mirror of the working tree, so platform
-changes can be tested without pushing.
+changes can be tested without pushing: `./hack/run-qemu.sh --sync` publishes
+them to the running machine.
 
 ## Development
 

@@ -1,8 +1,8 @@
-{{- $domain := include "authelia.domain" . }}
+{{- $domain := include "common.names.domain" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "common.names.fullname" . }}
+  name: {{ include "common.names.name" . }}
   namespace: authelia
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}

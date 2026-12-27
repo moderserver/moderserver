@@ -1,8 +1,8 @@
-{{- $domain := include "lldap.domain" . }}
+{{- $domain := include "common.names.domain" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "common.names.fullname" . }}
+  name: {{ include "common.names.name" . }}
   namespace: lldap
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -42,19 +42,19 @@ spec:
             - name: LLDAP_LDAP_USER_PASS
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "common.names.fullname" . }}
+                  name: {{ include "common.names.name" . }}
                   key: admin-password
             - name: LLDAP_FORCE_LDAP_USER_PASS_RESET
               value: always
             - name: LLDAP_JWT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "common.names.fullname" . }}
+                  name: {{ include "common.names.name" . }}
                   key: jwt-secret
             - name: LLDAP_KEY_SEED
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "common.names.fullname" . }}
+                  name: {{ include "common.names.name" . }}
                   key: key-seed
           ports:
             - name: http
@@ -88,4 +88,4 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: {{ include "common.names.fullname" . }}
+            claimName: {{ include "common.names.name" . }}

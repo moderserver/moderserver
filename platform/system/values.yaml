@@ -9,31 +9,24 @@ global:
 components:
   gateway-api:
     enabled: true
-    path: platform/components/gateway-api
     namespace: moderserver-system
 
   kube-system-policies:
     enabled: true
-    path: platform/components/kube-system-policies
     namespace: kube-system
 
   cert-manager:
     enabled: true
-    path: platform/components/cert-manager
     namespace: cert-manager
-    dependsOn:
-      - gateway-api
 
   cluster-issuers:
     enabled: true
-    path: platform/components/cluster-issuers
     namespace: cert-manager
     dependsOn:
       - cert-manager
 
   traefik:
     enabled: true
-    path: platform/components/traefik
     namespace: gateway
     dependsOn:
       - gateway-api
@@ -42,13 +35,11 @@ components:
   # Names of the applications for the devices of the home network
   dns:
     enabled: true
-    path: platform/components/dns
     namespace: dns
 
   # Users and groups, with a page to manage them
   lldap:
     enabled: true
-    path: platform/components/lldap
     namespace: lldap
     # The password of the owner's account, set at installation, and the
     # applications of the server: each one has a group
@@ -62,7 +53,6 @@ components:
   # Single sign-on for the applications
   authelia:
     enabled: true
-    path: platform/components/authelia
     namespace: authelia
     # The applications of the server: each one logs its users in with Authelia
     valuesFrom:
@@ -73,14 +63,12 @@ components:
 
   system-upgrade-controller:
     enabled: true
-    path: platform/components/system-upgrade-controller
     namespace: system-upgrade
 
   # Opt-in: once enabled, the node upgrades its K3s binary and Alpine packages
   # to the versions pinned in Git, and reboots itself after a kernel upgrade.
   upgrade:
     enabled: false
-    path: platform/components/upgrade
     namespace: system-upgrade
     dependsOn:
       - system-upgrade-controller
@@ -89,5 +77,4 @@ components:
   # and then upgrades itself from this release like any other component.
   flux:
     enabled: true
-    path: platform/components/flux
     namespace: flux-system

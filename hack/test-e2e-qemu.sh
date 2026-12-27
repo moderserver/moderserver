@@ -35,7 +35,7 @@ export GATEWAY_HTTP_PORT="${PORT_HTTP:-18080}"
 export GATEWAY_HTTPS_PORT="${PORT_HTTPS:-18443}"
 
 log_info "Executing E2E node, security, workload isolation and gateway suite..."
-"${CORE_ROOT}/test/e2e/run.sh" --kubeconfig "${KUBECONFIG}"
+"${CORE_ROOT}/test/e2e/run.sh"
 
 if [[ "${TEST_CLUSTER_STARTED}" == "true" ]]; then
   log_info "=========================================================="

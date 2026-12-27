@@ -18,42 +18,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../hack/lib/common.sh"
 
-MODE="--static"
-TARGET="${CORE_ROOT}/platform/components/gateway-api"
-NAMESPACE="default"
+# Popeye looks at the objects of the platform
 SELECTOR="app.kubernetes.io/part-of=moderserver"
 
-if [[ $# -gt 0 ]]; then
-  case "$1" in
-    --static)
-      MODE="--static"
-      TARGET="${2:-${TARGET}}"
-      ;;
-    --runtime)
-      MODE="--runtime"
-      NAMESPACE="${2:-${NAMESPACE}}"
-      SELECTOR="${3:-${SELECTOR}}"
-      ;;
-    --all)
-      MODE="--all"
-      TARGET="${2:-${TARGET}}"
-      NAMESPACE="${3:-${NAMESPACE}}"
-      SELECTOR="${4:-${SELECTOR}}"
-      ;;
-    -h|--help)
-      echo "ModerServer Conformance Suite"
-      echo ""
-      echo "Usage:"
-      echo "  $0 --static [target_directory]              Run static compliance checks (hadolint, kubeconform, trivy, polaris...)"
-      echo "  $0 --runtime [namespace]                    Run live cluster security checks (popeye, trivy k8s)"
-      echo "  $0 --all [target_dir] [namespace]           Run all checks (static + runtime)"
-      exit 0
-      ;;
-    *)
-      TARGET="$1"
-      ;;
-  esac
-fi
+usage() {
+  echo "ModerServer Conformance Suite"
+  echo ""
+  echo "Usage:"
+  echo "  $0 --static <directory>    Run static compliance checks (hadolint, kubeconform, trivy, polaris...)"
+  echo "  $0 --runtime <namespace>   Run live cluster security checks (popeye, trivy k8s)"
+}
 
 run_static_conformance() {
   local dir="$1"
@@ -83,26 +57,29 @@ run_static_conformance() {
 
 run_runtime_conformance() {
   local ns="$1"
-  local selector="${2:-}"
   log_info "=========================================================="
   log_info "  Running ModerServer Runtime Conformance on ns: ${ns}"
   log_info "=========================================================="
 
-  "${SCRIPT_DIR}/runtime/verify-runtime-popeye.sh" "${ns}" "${selector}"
-  "${SCRIPT_DIR}/runtime/verify-runtime-trivy.sh" "${ns}" "${selector}"
+  "${SCRIPT_DIR}/runtime/verify-runtime-popeye.sh" "${ns}" "${SELECTOR}"
+  "${SCRIPT_DIR}/runtime/verify-runtime-trivy.sh" "${ns}"
 
   log_pass "Runtime Conformance PASSED on namespace: ${ns}"
 }
 
-case "${MODE}" in
+if [[ $# -ne 2 ]]; then
+  usage
+  exit 1
+fi
+case "$1" in
   --static)
-    run_static_conformance "${TARGET}"
+    run_static_conformance "$2"
     ;;
   --runtime)
-    run_runtime_conformance "${NAMESPACE}" "${SELECTOR}"
+    run_runtime_conformance "$2"
     ;;
-  --all)
-    run_static_conformance "${TARGET}"
-    run_runtime_conformance "${NAMESPACE}" "${SELECTOR}"
+  *)
+    usage
+    exit 1
     ;;
 esac

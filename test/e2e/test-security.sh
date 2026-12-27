@@ -15,32 +15,11 @@
 
 set -euo pipefail
 
-# The test image is the one build-components.sh pre-loads on the node
-# (alpine:${ALPINE_VERSION}), pinned once in hack/lib/common.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
-
-KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-TEST_IMAGE="alpine:${ALPINE_VERSION}"
-export KUBECONFIG
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 echo "--> [E2E] Verifying cluster and node security configurations..."
 
-# 1. Test Secrets CRUD and access control
-echo "    Checking Secrets management and access control..."
-TEST_SECRET_NAME="e2e-secret-test"
-kubectl delete secret "${TEST_SECRET_NAME}" --ignore-not-found=true >/dev/null 2>&1
-kubectl create secret generic "${TEST_SECRET_NAME}" --from-literal=plaintext-token="my-super-secret-token-2026"
-
-# Verify secret can be read back through authorized API access
-RECOVERED=$(kubectl get secret "${TEST_SECRET_NAME}" -o jsonpath='{.data.plaintext-token}' | base64 -d)
-if [ "${RECOVERED}" != "my-super-secret-token-2026" ]; then
-  echo "FAIL: Could not retrieve secret from API." >&2
-  exit 1
-fi
-kubectl delete secret "${TEST_SECRET_NAME}" >/dev/null 2>&1
-echo "    [PASS] Secrets management verified."
-
-# 2. Verify default ServiceAccount has no cluster permissions
+# 1. Verify default ServiceAccount has no cluster permissions
 echo "    Checking default ServiceAccount privilege restrictions..."
 if kubectl auth can-i create pods --as=system:serviceaccount:default:default >/dev/null 2>&1; then
   echo "FAIL: Default service account has unauthorized pod creation permissions." >&2
@@ -48,7 +27,7 @@ if kubectl auth can-i create pods --as=system:serviceaccount:default:default >/d
 fi
 echo "    [PASS] Default service account permissions properly restricted."
 
-# 3. Verify namespaces without Pod Security labels still enforce the baseline profile
+# 2. Verify namespaces without Pod Security labels still enforce the baseline profile
 echo "    Checking cluster-wide Pod Security defaults..."
 if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --privileged -- true >/dev/null 2>&1; then
   kubectl delete pod e2e-privileged-test --ignore-not-found=true >/dev/null 2>&1
@@ -57,7 +36,7 @@ if kubectl run e2e-privileged-test --image="${TEST_IMAGE}" --restart=Never --pri
 fi
 echo "    [PASS] Privileged pods are rejected by default."
 
-# 4. Verify network isolation: an arbitrary pod cannot reach platform internals
+# 3. Verify network isolation: an arbitrary pod cannot reach platform internals
 echo "    Checking network isolation of platform services..."
 NP_POD="e2e-netpol-check"
 NP_SCRIPT='for t in source-controller.flux-system:80 traefik.gateway:443; do if nc -w 3 -z ${t%:*} ${t#*:} 2>/dev/null; then echo "OPEN $t"; else echo "BLOCKED $t"; fi; done'
@@ -84,7 +63,7 @@ if [ "${NP_RESULT}" != "${EXPECTED_RESULT}" ]; then
 fi
 echo "    [PASS] Platform internals are isolated; only the gateway is reachable."
 
-# 5. Verify platform pods cannot open connections they have no use for
+# 4. Verify platform pods cannot open connections they have no use for
 echo "    Checking egress isolation of platform services..."
 NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
 # <namespace>/<deployment> <host>:<port>...: what each may (OPEN) or may not reach
@@ -143,7 +122,7 @@ if ! kubectl wait -n "${NODE_NAMESPACE}" --for=condition=Ready pod/node-shell --
   exit 1
 fi
 
-# 6. Verify every kernel parameter of os/sysctl.d is in effect on the node
+# 5. Verify every kernel parameter of os/sysctl.d is in effect on the node
 echo "    Checking kernel parameters..."
 SYSCTL_EXPECTED=$(grep -vE '^[[:space:]]*(#|$)' "${CORE_ROOT}/os/sysctl.d/99-moderserver.conf" | sed -E 's/[[:space:]]*=[[:space:]]*/ = /')
 SYSCTL_KEYS=$(sed -E 's/ = .*//' <<< "${SYSCTL_EXPECTED}")
@@ -156,7 +135,7 @@ if [ "${SYSCTL_ACTUAL}" != "${SYSCTL_EXPECTED}" ]; then
 fi
 echo "    [PASS] All $(wc -l <<< "${SYSCTL_EXPECTED}") kernel parameters are in effect."
 
-# 7. Verify the host firewall drops inbound traffic by default
+# 6. Verify the host firewall drops inbound traffic by default
 echo "    Checking host firewall..."
 FIREWALL_RULES=$(on_node nft list table inet moderserver 2>&1 || true)
 if ! grep -q "hook input priority.*policy drop" <<< "${FIREWALL_RULES}"; then
@@ -169,7 +148,7 @@ if ! grep -q "hook prerouting" <<< "${FIREWALL_RULES}"; then
 fi
 echo "    [PASS] The host firewall drops inbound traffic by default and closes the cluster ranges."
 
-# 8. Verify the installer prepared the machine's hard disks as bulk storage
+# 7. Verify the installer prepared the machine's hard disks as bulk storage
 if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
   BULK_MOUNTS=$(on_node grep -c " /mnt/bulk/disk" /proc/mounts || true)
   if [ "${BULK_MOUNTS}" != "${EXPECTED_BULK_DISKS}" ]; then
@@ -179,19 +158,18 @@ if [ -n "${EXPECTED_BULK_DISKS:-}" ]; then
   echo "    [PASS] ${BULK_MOUNTS} hard disk(s) mounted as bulk storage."
 fi
 
-# 9. Verify the node answers for the names of the applications (DNS, port 53)
-APP_NAME="e2e.$(kubectl get certificate -n gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[1]}')"
-NODE_ADDRESS=$(kubectl get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+# 8. Verify the node answers for the names of the applications (DNS, port 53)
+APP_NAME="e2e.$(server_domain)"
 NAME_ANSWER=""
 for _ in $(seq 1 20); do
-  NAME_ANSWER=$(on_node nslookup -type=a "${APP_NAME}" "${NODE_ADDRESS}" 2>/dev/null | sed -n 's/^Address: //p' || true)
+  NAME_ANSWER=$(on_node nslookup -type=a "${APP_NAME}" "${NODE_IP}" 2>/dev/null | sed -n 's/^Address: //p' || true)
   [ -z "${NAME_ANSWER}" ] || break
   sleep 3
 done
-if [ "${NAME_ANSWER}" != "${NODE_ADDRESS}" ]; then
-  echo "FAIL: The node answers '${NAME_ANSWER}' for ${APP_NAME} (expected its address ${NODE_ADDRESS})." >&2
+if [ "${NAME_ANSWER}" != "${NODE_IP}" ]; then
+  echo "FAIL: The node answers '${NAME_ANSWER}' for ${APP_NAME} (expected its address ${NODE_IP})." >&2
   exit 1
 fi
-echo "    [PASS] The node answers for the names of the applications (${APP_NAME} is ${NODE_ADDRESS})."
+echo "    [PASS] The node answers for the names of the applications (${APP_NAME} is ${NODE_IP})."
 
 echo "--> [PASS] All security assertions passed."

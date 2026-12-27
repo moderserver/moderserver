@@ -21,20 +21,14 @@ spec:
   storageNamespace: flux-system
   chart:
     spec:
-      chart: ./{{ $config.path }}
+      chart: ./platform/components/{{ $key }}
       # A new chart is packaged whenever the Git revision changes, not only
       # when the chart version does
       reconcileStrategy: Revision
       sourceRef:
         kind: GitRepository
         name: moderserver
-  {{- $dependencies := list }}
-  {{- range $config.dependsOn }}
-  {{- if (index $.Values.components .).enabled }}
-  {{- $dependencies = append $dependencies . }}
-  {{- end }}
-  {{- end }}
-  {{- with $dependencies }}
+  {{- with $config.dependsOn }}
   dependsOn:
     {{- range . }}
     - name: {{ . }}

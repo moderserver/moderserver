@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "common.names.fullname" . }}
+  name: {{ include "common.names.name" . }}
   namespace: authelia
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -96,15 +96,15 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: {{ include "common.names.fullname" . }}
+            name: {{ include "common.names.name" . }}
         - name: secrets
           secret:
-            secretName: {{ include "common.names.fullname" . }}
+            secretName: {{ include "common.names.name" . }}
         {{- if .Values.apps }}
         - name: oidc
           secret:
-            secretName: {{ include "common.names.fullname" . }}-oidc
+            secretName: {{ include "common.names.name" . }}-oidc
         {{- end }}
         - name: data
           persistentVolumeClaim:
-            claimName: {{ include "common.names.fullname" . }}
+            claimName: {{ include "common.names.name" . }}

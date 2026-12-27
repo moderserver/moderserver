@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "common.names.fullname" . }}
+  name: {{ include "common.names.name" . }}
   namespace: cert-manager
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
@@ -30,7 +30,6 @@ spec:
             - --v=2
             - --cluster-resource-namespace=cert-manager
             - --leader-election-namespace=cert-manager
-            - --enable-gateway-api
           ports:
             - name: http-healthz
               containerPort: 9403

@@ -15,12 +15,7 @@
 
 set -euo pipefail
 
-# The test image is the one build-components.sh pre-loads on the node
-# (alpine:${ALPINE_VERSION}), pinned once in hack/lib/common.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
-
-KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-export KUBECONFIG
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 echo "--> [E2E] Verifying workload execution and cluster DNS..."
 

@@ -25,18 +25,10 @@ set -euo pipefail
 # (R3, an application is ready to use right after installation, is checked per
 # application in the catalog.)
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/hack/lib/common.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-TEST_IMAGE="alpine:${ALPINE_VERSION}"
-export KUBECONFIG
-
-GATEWAY_ADDRESS="${GATEWAY_ADDRESS:-127.0.0.1}"
-GATEWAY_HTTPS_PORT="${GATEWAY_HTTPS_PORT:-443}"
-DOMAIN=$(kubectl get certificate -n gateway moderserver-gateway-tls -o jsonpath='{.spec.dnsNames[1]}')
+DOMAIN=$(server_domain)
 APP="e2e-app"
-# The addresses as a device of the home uses them, on port 443: the port the
-# gateway of the machine under test is reached on is given to request() only
 APP_URL="https://${APP}.${DOMAIN}"
 AUTH_URL="https://auth.${DOMAIN}"
 PASSWORD="e2e-behaviour-1"
@@ -76,12 +68,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Requests reach the gateway of the machine under test, whatever its address,
-# and trust the root CA of the server
-kubectl get clustertrustbundle moderserver-ca -o jsonpath='{.spec.trustBundle}' > "${WORK_DIR}/ca.crt"
-request() {
-  curl -s --max-time 10 --cacert "${WORK_DIR}/ca.crt" --connect-to "::${GATEWAY_ADDRESS}:${GATEWAY_HTTPS_PORT}" "$@"
-}
+ROOT_CA="${WORK_DIR}/ca.crt"
+save_root_ca
 
 group_id() {
   directory '{groups{id displayName}}' | jq -r --arg name "$1" '.data.groups[] | select(.displayName == $name) | .id'
@@ -97,10 +85,9 @@ create_user() {
   fi
 }
 
-# log_in <user> <password>: a session on the login page, kept in a cookie file
-log_in() {
-  request -o /dev/null -c "${WORK_DIR}/cookies-$1" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$1\",\"password\":\"$2\",\"keepMeLoggedIn\":false}" "${AUTH_URL}/api/firstfactor"
+# session <user> <password>: logs that user in; the session is kept in a cookie file
+session() {
+  log_in "$1" "$2" "${WORK_DIR}/cookies-$1" >/dev/null
 }
 
 # app_login <user>: where that user ends when the test application asks the
@@ -110,10 +97,9 @@ app_login() {
     "${AUTH_URL}/api/oidc/authorization?response_type=code&client_id=${APP}&scope=openid+groups&state=e2e-behaviour&redirect_uri=https%3A%2F%2F${APP}.${DOMAIN}%2Flogin"
 }
 
-# page <user>: what the gateway answers that user for the test application.
-# The test application answers one connection at a time: a request that
-# arrives while it starts listening again gets an error of the gateway (5xx),
-# and is asked again.
+# page <user>: what the gateway answers that user for the test application. An
+# error of the gateway (5xx) while the test application starts listening again
+# is asked again.
 page() {
   local code=""
   for _ in $(seq 1 10); do
@@ -148,56 +134,8 @@ stringData:
       ${APP}:
         redirectUri: https://${APP}.${DOMAIN}/login
         clientSecret: e2e-behaviour-client-secret
----
-apiVersion: v1
-kind: Pod
-metadata:
-  name: app
-  namespace: ${APP}
-  labels: {app: ${APP}}
-spec:
-  automountServiceAccountToken: false
-  securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
-  containers:
-    - name: app
-      image: ${TEST_IMAGE}
-      command:
-        - sh
-        - -c
-        - |
-          while true; do
-            printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok' | nc -l -p 8080 >/dev/null
-          done
-      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: app
-  namespace: ${APP}
-spec:
-  selector: {app: ${APP}}
-  ports:
-    - port: 80
-      targetPort: 8080
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: app
-  namespace: ${APP}
-spec:
-  parentRefs:
-    - name: moderserver-gateway
-      namespace: gateway
-      sectionName: https
-  hostnames:
-    - ${APP}.${DOMAIN}
-  rules:
-    - backendRefs:
-        - name: app
-          port: 80
 EOF_APP
+test_application "${APP}" "${APP}.${DOMAIN}" | kubectl apply -f - >/dev/null
 
 # R4. Installing an application creates the group of its name
 GROUP=""
@@ -217,21 +155,20 @@ met "R4: registering the application ${APP} created the group ${APP}."
 
 # R5. A user reaches exactly the applications of their groups; administrators
 # reach all of them
-ADMIN_PASSWORD="$(kubectl exec -n lldap deploy/lldap -- printenv LLDAP_LDAP_USER_PASS)"
 create_user e2e-inside "${APP}"
 create_user e2e-outside
 INSIDE=""
 for _ in $(seq 1 60); do
-  log_in e2e-inside "${PASSWORD}" || true
+  session e2e-inside "${PASSWORD}" || true
   INSIDE=$(app_login e2e-inside || true)
   if [[ "${INSIDE}" == *code=* ]]; then
     break
   fi
   sleep 5
 done
-log_in e2e-outside "${PASSWORD}"
+session e2e-outside "${PASSWORD}"
 OUTSIDE=$(app_login e2e-outside)
-log_in admin "${ADMIN_PASSWORD}"
+session admin "$(admin_password)"
 ADMIN=$(app_login admin)
 if [[ "${INSIDE}" != *code=* || "${OUTSIDE}" != *error=access_denied* || "${ADMIN}" != *code=* ]]; then
   echo "FAIL: R5: the login page answered '${INSIDE}' to a member of the group, '${OUTSIDE}' to a user outside it and '${ADMIN}' to the administrator (expected a code, access_denied and a code)." >&2

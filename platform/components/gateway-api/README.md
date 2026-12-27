@@ -3,4 +3,4 @@
 Official Kubernetes Gateway API standard specifications and CustomResourceDefinitions.
 
 * **Upstream Project**: [kubernetes-sigs/gateway-api](https://github.com/kubernetes-sigs/gateway-api)
-* **Scope**: Cluster-wide CRDs (`GatewayClass`, `Gateway`, `HTTPRoute`, `GRPCRoute`, `ReferenceGrant`)
+* **Scope**: the cluster-wide CRDs of the upstream release (`GatewayClass`, `Gateway`, `HTTPRoute`, `GRPCRoute`, `ReferenceGrant` and the others it ships)

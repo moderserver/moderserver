@@ -15,36 +15,19 @@
 
 set -euo pipefail
 
-KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-export KUBECONFIG
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 echo "--> [E2E] Verifying Kubernetes node readiness..."
 
-# 1. Wait for at least one node to be registered by kubelet
-for _ in $(seq 1 60); do
-  if [ -n "$(kubectl get nodes -o jsonpath='{.items[*].metadata.name}' 2>/dev/null)" ]; then
-    break
-  fi
-  sleep 2
-done
-
-# 2. Wait for all nodes to report Ready
+# 1. Every node reports Ready
 kubectl wait --for=condition=Ready nodes --all --timeout=120s
-
-# 3. Assert node details
 NODE_NAME=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
-NODE_STATUS=$(kubectl get nodes -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}')
 KUBELET_VERSION=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')
 OS_IMAGE=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.osImage}')
 
-if [ "${NODE_STATUS}" != "True" ]; then
-  echo "FAIL: Node ${NODE_NAME} is not in Ready state." >&2
-  exit 1
-fi
-
 echo "--> [PASS] Node '${NODE_NAME}' is Ready (Kubelet: ${KUBELET_VERSION}, OS: ${OS_IMAGE})"
 
-# 4. Node metrics are served: metrics-server reaches the kubelet and the API
+# 2. Node metrics are served: metrics-server reaches the kubelet and the API
 # server reaches metrics-server through the kube-system network policies
 METRICS_OK=false
 for _ in $(seq 1 40); do
@@ -61,7 +44,7 @@ if [ "${METRICS_OK}" != "true" ]; then
 fi
 echo "--> [PASS] Node metrics are served by metrics-server."
 
-# 5. The whole platform fits in a small memory budget. Measured before any test
+# 3. The whole platform fits in a small memory budget. Measured before any test
 # workload runs, so every pod counted here belongs to the platform.
 PLATFORM_MEMORY_BUDGET_MI=512
 PLATFORM_MEMORY_MI=$(kubectl top pod -A --no-headers | awk '{sub("Mi", "", $4); total += $4} END {print total + 0}')
@@ -72,7 +55,7 @@ if [ "${PLATFORM_MEMORY_MI}" -eq 0 ] || [ "${PLATFORM_MEMORY_MI}" -gt "${PLATFOR
 fi
 echo "--> [PASS] The platform pods use ${PLATFORM_MEMORY_MI} Mi of memory (budget: ${PLATFORM_MEMORY_BUDGET_MI} Mi)."
 
-# 6. The node pulls an image from the ModerServer registry. Every platform
+# 4. The node pulls an image from the ModerServer registry. Every platform
 # image is pre-loaded by the installer, so nothing else exercises the path an
 # update takes: name resolution, TLS trust and an anonymous pull. The image is
 # an old published build, pinned by digest, that no installer contains.

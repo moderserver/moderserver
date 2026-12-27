@@ -18,17 +18,9 @@ new tag and rolls out to nodes, while an unchanged image keeps its tag.
 {{- end -}}
 
 {{/*
-Image registry shared by all ModerServer platform images
-*/}}
-{{- define "common.images.registry" -}}
-{{- $global := default dict .Values.global -}}
-{{- default "ghcr.io/moderserver" $global.imageRegistry -}}
-{{- end -}}
-
-{{/*
 Full image reference for a platform image.
 Usage: {{ include "common.images.ref" (dict "ctx" . "name" "cert-manager-webhook") }}
 */}}
 {{- define "common.images.ref" -}}
-{{- printf "%s/%s:%s" (include "common.images.registry" .ctx) .name (include "common.images.tag" .ctx) -}}
+{{- printf "ghcr.io/moderserver/%s:%s" .name (include "common.images.tag" .ctx) -}}
 {{- end -}}

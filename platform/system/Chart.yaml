@@ -1,6 +1,6 @@
 apiVersion: v2
 name: system
-description: ModerServer GitOps Platform Root Application (App of Apps)
+description: ModerServer platform, one Flux release per component
 type: application
 version: 0.1.0
 appVersion: "1.0.0"

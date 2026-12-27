@@ -20,25 +20,8 @@ CORE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 source "${CORE_ROOT}/hack/lib/common.sh"
 require_tool kubectl
 
-KUBECONFIG_PATH="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --kubeconfig)
-      KUBECONFIG_PATH="$2"
-      shift 2
-      ;;
-    *)
-      log_error "Unknown argument: $1"
-      exit 1
-      ;;
-  esac
-done
-
-export KUBECONFIG="${KUBECONFIG_PATH}"
-
-if [[ ! -f "${KUBECONFIG}" ]]; then
-  log_error "Kubeconfig file not found at: ${KUBECONFIG}"
+if [[ ! -f "${KUBECONFIG:-}" ]]; then
+  log_error "Kubeconfig file not found (KUBECONFIG): ${KUBECONFIG:-not set}"
   exit 1
 fi
 
