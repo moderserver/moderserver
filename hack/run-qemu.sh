@@ -65,9 +65,9 @@ BOOT_TIMEOUT=420
 MODE="interactive"
 # The machine follows a local mirror of the working tree, not the Git
 # repository of bootstrap/moderserver.conf. The mirror is served over HTTP,
-# which Flux accepts, on the one port besides SSH and HTTPS that its
-# source-controller may reach outside the cluster
-GITOPS_MIRROR_PORT=9418
+# which Flux accepts, on a port its source-controller may reach outside the
+# cluster (SSH or HTTPS), so the platform opens nothing for the tests
+GITOPS_MIRROR_PORT=443
 # Where the machines reach this host, and where the mirror listens
 HOST_ADDRESS="10.0.2.2"
 MIRROR_LISTEN="127.0.0.1"
@@ -310,6 +310,10 @@ prepare_git_mirror() {
   fi
 
   docker rm -f moderserver-git-mirror >/dev/null 2>&1 || true
+  if (echo > "/dev/tcp/${MIRROR_LISTEN}/${GITOPS_MIRROR_PORT}") 2>/dev/null; then
+    log_error "Port ${GITOPS_MIRROR_PORT} of ${MIRROR_LISTEN} is in use on this machine: the local GitOps mirror needs it."
+    exit 1
+  fi
   docker run -d --name moderserver-git-mirror \
     --net=host \
     -v "${local_git_dir}":/git \

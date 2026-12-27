@@ -3,8 +3,7 @@
 {{ include "common.networkpolicy.allowAPIServer" (dict "ctx" . "namespace" "flux-system" "podSelector" (dict)) }}
 ---
 # source-controller fetches the platform's Git repository, which is outside the
-# cluster (SSH or HTTPS; 9418 is the development mirror of the test machine),
-# and serves the charts it packaged to helm-controller.
+# cluster (SSH or HTTPS), and serves the charts it packaged to helm-controller.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -40,8 +39,6 @@ spec:
           port: 22
         - protocol: TCP
           port: 443
-        - protocol: TCP
-          port: 9418
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
