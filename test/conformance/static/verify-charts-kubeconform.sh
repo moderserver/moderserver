@@ -22,7 +22,7 @@ require_tool kubeconform
 
 TARGET_DIR="${1:-.}"
 
-log_info "[Conformance:Static] Validating K8s OpenAPI schemas with kubeconform (K8s ${K8S_TARGET_VERSION})..."
+log_info "[Conformance:Static] Validating K8s OpenAPI schemas with kubeconform (K8s ${K8S_TARGET_VERSION}, schemas of the image)..."
 
 render_charts "${TARGET_DIR}"
 if [[ ${#MANIFESTS[@]} -eq 0 ]]; then
@@ -32,9 +32,9 @@ fi
 
 for MANIFEST in "${MANIFESTS[@]}"; do
   kubeconform \
-    -summary -strict -ignore-missing-schemas -kubernetes-version "${K8S_TARGET_VERSION}" \
-    -schema-location default \
-    -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+    -summary -strict -ignore-missing-schemas \
+    -schema-location '/schemas/{{.ResourceKind}}{{.KindSuffix}}.json' \
+    -schema-location '/schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
     "${MANIFEST}"
 done
 

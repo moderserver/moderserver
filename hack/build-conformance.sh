@@ -26,6 +26,7 @@ log_info "Building ModerServer Conformance container image (${IMAGE_TAG})..."
 docker build \
   -f "${CORE_ROOT}/test/conformance/Dockerfile" \
   -t "${IMAGE_TAG}" \
+  --build-arg "K8S_VERSION=${K8S_TARGET_VERSION}" \
   "${CORE_ROOT}"
 
 log_pass "Successfully built Conformance image: ${IMAGE_TAG}"

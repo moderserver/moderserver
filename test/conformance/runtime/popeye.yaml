@@ -8,3 +8,9 @@ popeye:
       severity: 3
     - code: 1205
       severity: 3
+    # "Route references a Service which does not exist" is only a warning:
+    # Popeye 0.22.1 checks the routes without loading the Services first, so it
+    # reports it at random for Services that exist. The E2E suite sends
+    # requests through every platform route.
+    - code: 407
+      severity: 2
