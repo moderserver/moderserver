@@ -128,6 +128,10 @@ while [[ $# -gt 0 ]]; do
       echo "${KUBECONFIG_OUT}"
       exit 0
       ;;
+    --apps-url)
+      echo "${APPS_MIRROR_URL}"
+      exit 0
+      ;;
     -h|--help)
       echo "ModerServer QEMU Machine Runner"
       echo ""
@@ -144,6 +148,7 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
       echo "  $0 --kubeconfig     Print path to the generated kubeconfig file"
+      echo "  $0 --apps-url       Print the address the machine follows the application catalog at (APPS_ROOT)"
       echo ""
       echo "Environment:"
       echo "  FIRMWARE=bios|uefi  Firmware to install and boot with (default: bios)"
@@ -604,17 +609,33 @@ wait_for_platform() {
   # 2. Flux reconciles the root release and every component it declares.
   #    The list of components comes from the cluster (platform/system), not from here.
   log_info "Waiting for Flux to reconcile the platform releases..."
-  local head states pending=""
+  local heads states pending line name ready revision head
   for i in $(seq 1 240); do
-    # A release is done when it is Ready for the Git revision the node follows now
-    head=$("${kubectl[@]}" get gitrepository -n flux-system moderserver -o jsonpath='{.status.artifact.revision}' 2>/dev/null || true)
+    # A release is done when it is Ready for the revision its Git repository
+    # (the platform's, or the application catalog's) is at now
+    heads=$("${kubectl[@]}" get gitrepositories -n flux-system \
+      -o jsonpath='{range .items[*]}{.metadata.name}={.status.artifact.revision}{"\n"}{end}' 2>/dev/null || true)
     states=$("${kubectl[@]}" get helmreleases -n flux-system \
-      -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}/{.status.lastAttemptedRevision}{"\n"}{end}' 2>/dev/null || true)
-    # (a chart from Git is versioned <version>+<first 12 characters of the commit>)
-    head="${head##*:}"
-    pending=$(echo "${states}" | grep -v -e "=True/.*+${head:0:12}\$" -e '^$' | cut -d= -f1 | tr '\n' ' ' || true)
+      -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}/{.status.lastAttemptedRevision}/{.spec.chart.spec.sourceRef.name}{"\n"}{end}' 2>/dev/null || true)
+    pending=""
+    while IFS= read -r line; do
+      if [[ -z "${line}" ]]; then
+        continue
+      fi
+      name="${line%%=*}"
+      line="${line#*=}"
+      ready="${line%%/*}"
+      revision="${line#*/}"
+      head=$(grep "^${revision##*/}=" <<< "${heads}" | cut -d= -f2- || true)
+      revision="${revision%/*}"
+      # (a chart from Git is versioned <version>+<first 12 characters of the commit>)
+      head="${head##*:}"
+      if [[ "${ready}" != "True" || -z "${head}" || "${revision}" != *"+${head:0:12}" ]]; then
+        pending+="${name} "
+      fi
+    done <<< "${states}"
     # The root release creates the others once it is installed
-    if [[ -n "${head}" && "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
+    if [[ "$(echo "${states}" | grep -c .)" -gt 1 && -z "${pending}" ]]; then
       log_pass "All platform releases are ready in Flux: $(echo "${states}" | cut -d= -f1 | tr '\n' ' ')"
       break
     fi

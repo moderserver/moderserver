@@ -64,6 +64,38 @@ log_in() {
     "https://auth.$(server_domain)/api/firstfactor"
 }
 
+# in_directory <script> [arguments]: runs a script in the LLDAP pod, with
+# "token" set to a session of its administrator
+in_directory() {
+  local script="$1"
+  shift
+  kubectl exec -n lldap deploy/lldap -- bash -c '
+    token="$(jq -n --arg password "${LLDAP_LDAP_USER_PASS}" "{username: \"admin\", password: \$password}" |
+      curl -s -H "Content-Type: application/json" -d @- http://localhost:17170/auth/simple/login | jq -r .token)"
+    '"${script}" -- "$@"
+}
+
+# directory <GraphQL query>
+directory() {
+  in_directory 'jq -n --arg query "$1" "{query: \$query}" |
+    curl -s -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" -d @- http://localhost:17170/api/graphql' "$1"
+}
+
+# group_id <name>: the number of that group in the directory, empty when it does not exist
+group_id() {
+  directory '{groups{id displayName}}' | jq -r --arg name "$1" '.data.groups[] | select(.displayName == $name) | .id'
+}
+
+# create_user <name> [group]: a user of the server with the password ${PASSWORD}
+create_user() {
+  directory "mutation{createUser(user:{id:\"$1\",email:\"$1@$(server_domain)\"}){id}}" >/dev/null
+  in_directory '/app/lldap_set_password --base-url http://localhost:17170 --token "${token}" --username "$1" --password "$2"' \
+    "$1" "${PASSWORD}" >/dev/null
+  if [[ -n "${2:-}" ]]; then
+    directory "mutation{addUserToGroup(userId:\"$1\",groupId:$(group_id "$2")){ok}}" >/dev/null
+  fi
+}
+
 # test_application <namespace> <host>: the manifests of a page behind the
 # gateway. It answers one connection at a time: a request that arrives while it
 # starts listening again gets an error of the gateway (5xx).

@@ -1,7 +1,9 @@
 # Installing ModerServer
 
-Write the installer ISO to a USB stick, boot the server from it, and remove the
-stick when the server powers off. Nothing is asked.
+Download the installer ISO from the
+[latest release](https://github.com/ModerServer/moderserver/releases/tag/latest),
+write it to a USB stick, boot the server from it, and remove the stick when the
+server powers off. Nothing is asked.
 
 ## What the installer does with the disks
 

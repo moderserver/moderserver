@@ -270,7 +270,11 @@ jobs:
           docker load -i _output/conformance.tar
           docker push ghcr.io/moderserver/conformance:latest
 
+      # stable only ever points at a commit of main that passed every test. This
+      # commit just did, so stable moves to it and it becomes the published
+      # version. stable never moves back to an older commit.
       - name: Advance stable Branch
+        id: stable
         run: |
           git fetch origin '+refs/heads/stable:refs/remotes/origin/stable' || true
           if git rev-parse --verify --quiet origin/stable >/dev/null && ! git merge-base --is-ancestor origin/stable "${GITHUB_SHA}"; then
@@ -278,3 +282,33 @@ jobs:
             exit 0
           fi
           git push origin "${GITHUB_SHA}:refs/heads/stable"
+          echo "advanced=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Download Installer Artifact
+        if: steps.stable.outputs.advanced == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: moderserver-installer-iso
+          path: _output/installer
+
+      # One release, "latest", always holds the installer of stable
+      - name: Publish the Installer of stable
+        if: steps.stable.outputs.advanced == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: _output/installer
+        run: |
+          sha256sum ./*.iso > SHA256SUMS
+          notes="The ModerServer installer of the stable branch (commit ${GITHUB_SHA}). Replaced each time stable advances."
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest --target "${GITHUB_SHA}" --title "ModerServer installer" --notes "${notes}"
+          fi
+          # An installer of another name (a new Alpine version) replaces the previous one
+          for asset in $(gh release view latest --json assets --jq '.assets[].name'); do
+            if [[ ! -f "${asset}" ]]; then
+              gh release delete-asset latest "${asset}" --yes
+            fi
+          done
+          gh release upload latest --clobber ./*.iso SHA256SUMS
+          git push --force origin "${GITHUB_SHA}:refs/tags/latest"
+          gh release edit latest --notes "${notes}"

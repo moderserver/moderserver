@@ -24,77 +24,56 @@ set -euo pipefail
 #   R5. A user reaches the applications of their groups, administrators all.
 # (R3, an application is ready to use right after installation, is checked per
 # application in the catalog.)
+#
+# Without argument the rules are checked on a test application this script
+# registers itself; with the name of an installed application, on that one.
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 DOMAIN=$(server_domain)
-APP="e2e-app"
+APP="${1:-e2e-app}"
+# "true" when this script registers its own test application
+OWN_APP="true"
+if [[ $# -gt 0 ]]; then
+  OWN_APP="false"
+fi
 APP_URL="https://${APP}.${DOMAIN}"
 AUTH_URL="https://auth.${DOMAIN}"
 PASSWORD="e2e-behaviour-1"
 
 echo "--> [E2E] Verifying what docs/how-it-works.md says about logging in and groups..."
 
-# This test registers its own application, in the place of the installed ones
-if kubectl get secret -n flux-system moderserver-apps >/dev/null 2>&1; then
+# The test application is registered in the place of the installed ones
+if [[ "${OWN_APP}" == "true" ]] && kubectl get secret -n flux-system moderserver-apps >/dev/null 2>&1; then
   echo "FAIL: applications are installed on this machine; this test needs a machine without any." >&2
   exit 1
 fi
 
-# in_directory <script> [arguments]: runs a script in the LLDAP pod, with
-# "token" set to a session of its administrator
-in_directory() {
-  local script="$1"
-  shift
-  kubectl exec -n lldap deploy/lldap -- bash -c '
-    token="$(jq -n --arg password "${LLDAP_LDAP_USER_PASS}" "{username: \"admin\", password: \$password}" |
-      curl -s -H "Content-Type: application/json" -d @- http://localhost:17170/auth/simple/login | jq -r .token)"
-    '"${script}" -- "$@"
-}
-
-# directory <GraphQL query>
-directory() {
-  in_directory 'jq -n --arg query "$1" "{query: \$query}" |
-    curl -s -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" -d @- http://localhost:17170/api/graphql' "$1"
-}
-
 WORK_DIR=$(mktemp -d)
 cleanup() {
   rm -rf "${WORK_DIR:?}"
-  kubectl delete namespace "${APP}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true
-  kubectl delete secret -n flux-system moderserver-apps --ignore-not-found=true >/dev/null 2>&1 || true
   directory 'mutation{a:deleteUser(userId:"e2e-inside"){ok} b:deleteUser(userId:"e2e-outside"){ok}}' >/dev/null 2>&1 || true
-  directory "mutation{deleteGroup(groupId:$(group_id "${APP}" 2>/dev/null)){ok}}" >/dev/null 2>&1 || true
+  if [[ "${OWN_APP}" == "true" ]]; then
+    kubectl delete namespace "${APP}" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true
+    kubectl delete secret -n flux-system moderserver-apps --ignore-not-found=true >/dev/null 2>&1 || true
+    directory "mutation{deleteGroup(groupId:$(group_id "${APP}" 2>/dev/null)){ok}}" >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
 ROOT_CA="${WORK_DIR}/ca.crt"
 save_root_ca
 
-group_id() {
-  directory '{groups{id displayName}}' | jq -r --arg name "$1" '.data.groups[] | select(.displayName == $name) | .id'
-}
-
-# create_user <name> [group]
-create_user() {
-  directory "mutation{createUser(user:{id:\"$1\",email:\"$1@${DOMAIN}\"}){id}}" >/dev/null
-  in_directory '/app/lldap_set_password --base-url http://localhost:17170 --token "${token}" --username "$1" --password "$2"' \
-    "$1" "${PASSWORD}" >/dev/null
-  if [[ -n "${2:-}" ]]; then
-    directory "mutation{addUserToGroup(userId:\"$1\",groupId:$(group_id "$2")){ok}}" >/dev/null
-  fi
-}
-
 # session <user> <password>: logs that user in; the session is kept in a cookie file
 session() {
   log_in "$1" "$2" "${WORK_DIR}/cookies-$1" >/dev/null
 }
 
-# app_login <user>: where that user ends when the test application asks the
-# login page to log them in
+# app_login <user>: where that user ends when the application asks the login
+# page to log them in
 app_login() {
   request -L -o /dev/null -w '%{url_effective}' -b "${WORK_DIR}/cookies-$1" \
-    "${AUTH_URL}/api/oidc/authorization?response_type=code&client_id=${APP}&scope=openid+groups&state=e2e-behaviour&redirect_uri=https%3A%2F%2F${APP}.${DOMAIN}%2Flogin"
+    "${AUTH_URL}/api/oidc/authorization?response_type=code&client_id=${APP}&scope=openid+groups&state=e2e-behaviour&redirect_uri=$(jq -rn --arg uri "${REDIRECT_URI}" '$uri | @uri')"
 }
 
 # page <user>: what the gateway answers that user for the test application. An
@@ -116,11 +95,14 @@ met() {
   echo "    [PASS] $1"
 }
 
-# The test application: a page behind the gateway, and its registration the way
-# the system chart of the catalog writes it
-kubectl delete namespace "${APP}" --ignore-not-found=true >/dev/null 2>&1
-kubectl create namespace "${APP}" >/dev/null
-kubectl apply -f - >/dev/null << EOF_APP
+# Where the login page sends a user of the application back
+REDIRECT_URI="${APP_URL}/login"
+if [[ "${OWN_APP}" == "true" ]]; then
+  # The test application: a page behind the gateway, and its registration the way
+  # the system chart of the catalog writes it
+  kubectl delete namespace "${APP}" --ignore-not-found=true >/dev/null 2>&1
+  kubectl create namespace "${APP}" >/dev/null
+  kubectl apply -f - >/dev/null << EOF_APP
 apiVersion: v1
 kind: Secret
 metadata:
@@ -135,7 +117,17 @@ stringData:
         redirectUri: https://${APP}.${DOMAIN}/login
         clientSecret: e2e-behaviour-client-secret
 EOF_APP
-test_application "${APP}" "${APP}.${DOMAIN}" | kubectl apply -f - >/dev/null
+  test_application "${APP}" "${APP}.${DOMAIN}" | kubectl apply -f - >/dev/null
+else
+  # An installed application: its registration, written by the system chart of
+  # the catalog
+  REDIRECT_URI=$(kubectl get secret -n flux-system moderserver-apps -o jsonpath='{.data.values\.yaml}' | base64 -d |
+    awk -v app="  ${APP}:" '$0 == app {found = 1; next} found && $1 == "redirectUri:" {print $2; exit}')
+  if [[ -z "${REDIRECT_URI}" ]]; then
+    echo "FAIL: the application ${APP} is not registered on this machine (Secret flux-system/moderserver-apps)." >&2
+    exit 1
+  fi
+fi
 
 # R4. Installing an application creates the group of its name
 GROUP=""
