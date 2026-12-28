@@ -36,7 +36,7 @@
 # Installation configuration (optional): a file named moderserver.conf on any
 # volume labelled MODERSERVER (a partition of the installation media or another
 # USB stick). It can set the values of /etc/moderserver/moderserver.conf
-# (GITOPS_REPO_URL, GITOPS_REVISION, DOMAIN, ADMIN_PASSWORD, CLUSTER_TOKEN,
+# (GITOPS_REPO_URL, GITOPS_VERSION, DOMAIN, ADMIN_PASSWORD, CLUSTER_TOKEN,
 # CLUSTER_SERVER), and BULK_DISKS="none" to leave the hard disks alone.
 
 set -eu
@@ -310,7 +310,7 @@ printf '%s' "${BULK_FSTAB}" >> "${TARGET}/etc/fstab"
 # installation configuration
 mkdir -p "${TARGET}/etc/moderserver"
 cp "${PAYLOAD}/bootstrap/moderserver.conf" "${TARGET}/etc/moderserver/moderserver.conf"
-for key in GITOPS_REPO_URL GITOPS_REVISION DOMAIN ADMIN_PASSWORD CLUSTER_TOKEN CLUSTER_SERVER; do
+for key in GITOPS_REPO_URL GITOPS_VERSION DOMAIN ADMIN_PASSWORD CLUSTER_TOKEN CLUSTER_SERVER; do
   value="$(conf_value "${key}")"
   if [ -n "${value}" ]; then
     sed -i "s|^${key}=.*|${key}=\"${value}\"|" "${TARGET}/etc/moderserver/moderserver.conf"

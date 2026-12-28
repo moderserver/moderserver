@@ -32,3 +32,12 @@ deploys, so a new version can need more than a new image.
 6. Run `make test-e2e`.
 
 Upstream sources are listed in `hack/lib/upstream.sh` and `hack/lib/crds.sh`.
+
+## Releasing a version
+
+Change `version:` in `platform/system/Chart.yaml` and push the commit to
+`main`. When every test has passed on it, CI publishes the images, then creates
+the tag `vX.Y.Z` and the GitHub release holding the installer and its checksum.
+A commit that does not change the version publishes nothing.
+
+Servers follow the version tags: each one moves to the new version by itself.

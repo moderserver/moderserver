@@ -15,7 +15,7 @@ spec:
   interval: 5m
   url: "${GITOPS_REPO_URL}"
   ref:
-    branch: "${GITOPS_REVISION}"
+    semver: "${GITOPS_VERSION}"
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -36,10 +36,12 @@ spec:
     strategy:
       name: RetryOnFailure
       retryInterval: 30s
+  # This release only declares the releases of the components: each of them
+  # waits for its own component and rolls it back when its upgrade fails
   upgrade:
-    strategy:
-      name: RetryOnFailure
-      retryInterval: 30s
+    disableWait: true
+    remediation:
+      remediateLastFailure: true
   driftDetection:
     mode: enabled
   values:

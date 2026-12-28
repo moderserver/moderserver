@@ -115,6 +115,11 @@ while [[ $# -gt 0 ]]; do
       MODE="reboot"
       shift
       ;;
+    --release)
+      MODE="release"
+      RELEASE_TREE="${2:?--release needs the directory of the version to release}"
+      shift 2
+      ;;
     --sync)
       MODE="sync"
       shift
@@ -145,6 +150,8 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --reboot         Gracefully power the running machine off and boot it again from its disk"
       echo "  $0 --sync [image...]  Publish the current working trees (platform and applications) to the running machine,"
       echo "                      with the images of the local Docker that are not published"
+      echo "  $0 --release <directory>  Release a copy of the platform to the running machine, as the version its"
+      echo "                      platform chart states (platform/system/Chart.yaml): the machine upgrades to it"
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
       echo "  $0 --kubeconfig     Print path to the generated kubeconfig file"
@@ -163,8 +170,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Revision the node follows (and therefore the branch the local mirror must serve)
-GITOPS_REVISION=$(sed -n 's/^GITOPS_REVISION="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
+# The node follows version tags: the local mirror serves a working tree as
+# the version its platform chart states
+platform_version() {
+  echo "v$(sed -n 's/^version: //p' "$1/platform/system/Chart.yaml")"
+}
 # Branch the mirror of the application catalog serves
 APPS_REVISION="main"
 DOMAIN=$(sed -n 's/^DOMAIN="\(.*\)"$/\1/p' "${CORE_ROOT}/bootstrap/moderserver.conf")
@@ -277,8 +287,8 @@ find_uefi_firmware() {
 }
 
 # snapshot_working_tree <mirror> <working tree> <branch>
-# Snapshot a working tree (committed or not) into its bare mirror, on the
-# branch the node follows, without touching the host index or working tree
+# Snapshot a working tree (committed or not) into its bare mirror, on a
+# branch, without touching the host index or working tree
 snapshot_working_tree() {
   local mirror="${RUN_DIR}/git/$1.git" tree="$2" branch="$3"
   if [[ ! -d "${mirror}" ]]; then
@@ -298,6 +308,13 @@ snapshot_working_tree() {
   GIT_DIR="${mirror}" git update-ref "refs/heads/${branch}" "${local_commit}"
 }
 
+# release_platform <working tree>: snapshot a working tree of the platform and
+# tag it in the mirror as the version it states
+release_platform() {
+  snapshot_working_tree moderserver "$1" main
+  GIT_DIR="${RUN_DIR}/git/moderserver.git" git update-ref "refs/tags/$(platform_version "$1")" refs/heads/main
+}
+
 prepare_git_mirror() {
   if [[ "${VM_ROLE}" != "server" ]]; then
     return 0
@@ -308,7 +325,12 @@ prepare_git_mirror() {
   local local_git_dir="${RUN_DIR}/git"
   mkdir -p "${local_git_dir}"
   git clone --bare "${CORE_ROOT}" "${local_git_dir}/moderserver.git" >/dev/null 2>&1
-  snapshot_working_tree moderserver "${CORE_ROOT}" "${GITOPS_REVISION}"
+  # The versions of the mirror are the ones released to it, not the ones of the repository
+  local tag
+  for tag in $(GIT_DIR="${local_git_dir}/moderserver.git" git for-each-ref --format='%(refname)' refs/tags); do
+    GIT_DIR="${local_git_dir}/moderserver.git" git update-ref -d "${tag}"
+  done
+  release_platform "${CORE_ROOT}"
   if [[ -n "${APPS_ROOT}" ]]; then
     git clone --bare "${APPS_ROOT}" "${local_git_dir}/apps.git" --quiet
     snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
@@ -343,7 +365,7 @@ prepare_git_mirror() {
     docker logs moderserver-git-mirror >&2 || true
     exit 1
   fi
-  log_pass "Local GitOps mirror initialized (${GITOPS_MIRROR_URL}, branch ${GITOPS_REVISION})."
+  log_pass "Local GitOps mirror initialized (${GITOPS_MIRROR_URL}, version $(platform_version "${CORE_ROOT}"))."
 }
 
 # Common QEMU arguments (machine, CPU, firmware, system disk) in QEMU_ARGS
@@ -767,11 +789,19 @@ load_image() {
   "${kubectl[@]}" delete pod load-image >/dev/null
 }
 
+if [[ "${MODE}" == "release" ]]; then
+  release_platform "${RELEASE_TREE}"
+  kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate gitrepository -n flux-system moderserver \
+    "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite >/dev/null
+  log_pass "Version $(platform_version "${RELEASE_TREE}") released to the GitOps mirror; Flux is reconciling it."
+  exit 0
+fi
+
 if [[ "${MODE}" == "sync" ]]; then
   for image in "${SYNC_IMAGES[@]}"; do
     load_image "${image}"
   done
-  snapshot_working_tree moderserver "${CORE_ROOT}" "${GITOPS_REVISION}"
+  release_platform "${CORE_ROOT}"
   if [[ -n "${APPS_ROOT}" ]]; then
     snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
   fi

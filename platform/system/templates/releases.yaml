@@ -42,11 +42,12 @@ spec:
     strategy:
       name: RetryOnFailure
       retryInterval: 30s
+  # A failed upgrade is rolled back to the previous working release (Helm
+  # rollback): the component stays on it until a new version is released.
   upgrade:
     crds: CreateReplace
-    strategy:
-      name: RetryOnFailure
-      retryInterval: 30s
+    remediation:
+      remediateLastFailure: true
   # Manual changes to what a chart deployed are reverted
   driftDetection:
     mode: enabled

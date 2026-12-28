@@ -31,7 +31,7 @@ INSTALLED_MARKER="${STATE_DIR}/flux-installed"
 KUBECONFIG_FILE="/etc/rancher/k3s/k3s.yaml"
 
 GITOPS_REPO_URL=""
-GITOPS_REVISION=""
+GITOPS_VERSION=""
 DOMAIN=""
 ADMIN_PASSWORD=""
 # shellcheck disable=SC1090
@@ -80,7 +80,7 @@ sed_value() {
 apply_root() {
   sed \
     -e "s|\${GITOPS_REPO_URL}|$(sed_value "${GITOPS_REPO_URL}")|g" \
-    -e "s|\${GITOPS_REVISION}|$(sed_value "${GITOPS_REVISION}")|g" \
+    -e "s|\${GITOPS_VERSION}|$(sed_value "${GITOPS_VERSION}")|g" \
     -e "s|\${DOMAIN}|$(sed_value "${DOMAIN}")|g" \
     "${MANIFESTS_DIR}/root.yaml" | apply moderserver-bootstrap -f -
 }
@@ -127,7 +127,7 @@ if [ ! -f "${INSTALLED_MARKER}" ]; then
   log "Flux installed; it is now reconciled from Git."
 fi
 
-log "Applying root configuration (${GITOPS_REPO_URL} @ ${GITOPS_REVISION})..."
+log "Applying root configuration (${GITOPS_REPO_URL} @ ${GITOPS_VERSION})..."
 until apply_owner_values && apply_root; do
   sleep 5
 done

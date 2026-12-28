@@ -1,7 +1,7 @@
 # Installing ModerServer
 
 Download the installer ISO from the
-[latest release](https://github.com/ModerServer/moderserver/releases/tag/latest),
+[latest release](https://github.com/ModerServer/moderserver/releases/latest),
 write it to a USB stick, boot the server from it, and remove the stick when the
 server powers off. Nothing is asked.
 
@@ -26,7 +26,7 @@ Optional. Put a file named `moderserver.conf` on a volume labelled
 ADMIN_PASSWORD="choose-one"     # password of the user admin, at least 8 characters; users are managed on https://users.<domain>
 DOMAIN="home.example.org"       # default: moderserver.home.arpa
 GITOPS_REPO_URL="https://github.com/moderserver/moderserver.git"
-GITOPS_REVISION="stable"        # branch to follow
+GITOPS_VERSION="*"              # versions to follow: every new one (default), or a range such as "1.x"
 BULK_DISKS="none"               # leave the hard disks alone (default: separate)
 ```
 
