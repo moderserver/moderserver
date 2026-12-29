@@ -36,7 +36,7 @@ if ! compgen -G "${IMAGES_DIR}/*.tar" >/dev/null; then
 fi
 
 WORK=$(mktemp -d)
-PREVIOUS=$(git -C "${CORE_ROOT}" ls-remote --tags --refs --sort=-v:refname origin 'v[0-9]*.[0-9]*.[0-9]*' | head -1 | sed 's|.*refs/tags/||')
+PREVIOUS=$(git -C "${CORE_ROOT}" ls-remote --tags --refs --sort=-v:refname origin 'v[0-9]*.[0-9]*.[0-9]*' | sed -n '1s|.*refs/tags/||p')
 if [[ -n "${PREVIOUS}" ]]; then
   require_tool gh
   log_info "Upgrading from the released version ${PREVIOUS}..."

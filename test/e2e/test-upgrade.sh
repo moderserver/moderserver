@@ -38,7 +38,7 @@ echo "--> [E2E] Verifying upgrades of the platform components..."
 
 # The test application runs an image the machine already has, whatever the
 # version it was installed from
-TEST_IMAGE=$(kubectl get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | sed -n '/^docker.io\/library\/alpine:/{p;q}')
+TEST_IMAGE=$(kubectl get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | awk '/^docker.io\/library\/alpine:/ && !found {print; found = 1}')
 
 WORK=$(mktemp -d)
 ROOT_CA="${WORK}/root-ca.pem"

@@ -322,6 +322,9 @@ snapshot_working_tree() {
 # tag it in the mirror as the version it states
 release_platform() {
   snapshot_working_tree moderserver "$1" main
+  # A repository checked out at a tag or a commit has no current branch, and
+  # Flux does not clone a repository without one
+  GIT_DIR="${RUN_DIR}/git/moderserver.git" git symbolic-ref HEAD refs/heads/main
   GIT_DIR="${RUN_DIR}/git/moderserver.git" git update-ref "refs/tags/$(platform_version "$1")" refs/heads/main
 }
 
@@ -781,7 +784,7 @@ fi
 load_image() {
   local kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system) loader
   # The pod that imports the image runs an image the machine already has
-  loader=$("${kubectl[@]}" get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | sed -n '/^docker.io\/library\/alpine:/{p;q}')
+  loader=$("${kubectl[@]}" get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | awk '/^docker.io\/library\/alpine:/ && !found {print; found = 1}')
   "${kubectl[@]}" delete pod load-image --ignore-not-found >/dev/null
   "${kubectl[@]}" run load-image --image="${loader}" --restart=Never --overrides='{
     "spec": {
