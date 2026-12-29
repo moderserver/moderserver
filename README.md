@@ -45,6 +45,7 @@ make help              # list all targets
 make verify-all        # static checks
 make test-conformance  # conformance suite on the platform components
 make test-e2e          # install on a virtual machine and run the end-to-end tests
+make test-upgrade      # install the previous released version, upgrade it to this tree and test the return on failure
 ```
 
 See [docs/installing.md](docs/installing.md) to install a server and

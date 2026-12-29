@@ -1,4 +1,4 @@
-.PHONY: all help verify-all update-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e
+.PHONY: all help verify-all update-all build-all build-components build-image build-conformance run-qemu stop-qemu test-conformance test-conformance-runtime test-e2e test-upgrade
 
 all: verify-all
 
@@ -42,3 +42,6 @@ test-conformance-runtime: ## Deploy platform layer and run live Runtime Conforma
 
 test-e2e: ## Install on a QEMU virtual machine and run the E2E suite (node, security, CIS, workloads, gateway, logins, reboot)
 	./hack/test-e2e-qemu.sh
+
+test-upgrade: ## Install the previous released version on a QEMU virtual machine, upgrade it to the working tree and test the return on failure
+	./hack/test-upgrade-qemu.sh

@@ -58,6 +58,10 @@ VM_BULK_DISKS="${VM_BULK_DISKS:-0}"
 # An installation configuration (moderserver.conf) to put on a volume labelled
 # MODERSERVER, as an owner would on a USB stick
 INSTALL_CONF="${INSTALL_CONF:-}"
+# The platform the machine first follows (default: this working tree) and the
+# installer it is installed from (INSTALLER_ISO, default: the one built from
+# this working tree): the upgrade test sets both to a released version
+PLATFORM_ROOT="${PLATFORM_ROOT:-${CORE_ROOT}}"
 # Seconds to wait for the unattended installation and for a boot to reach K3s
 INSTALL_TIMEOUT=900
 BOOT_TIMEOUT=420
@@ -119,6 +123,11 @@ while [[ $# -gt 0 ]]; do
       MODE="release"
       RELEASE_TREE="${2:?--release needs the directory of the version to release}"
       shift 2
+      RELEASE_IMAGES=""
+      if [[ $# -gt 0 && "$1" != -* ]]; then
+        RELEASE_IMAGES="$1"
+        shift
+      fi
       ;;
     --sync)
       MODE="sync"
@@ -150,8 +159,9 @@ while [[ $# -gt 0 ]]; do
       echo "  $0 --reboot         Gracefully power the running machine off and boot it again from its disk"
       echo "  $0 --sync [image...]  Publish the current working trees (platform and applications) to the running machine,"
       echo "                      with the images of the local Docker that are not published"
-      echo "  $0 --release <directory>  Release a copy of the platform to the running machine, as the version its"
-      echo "                      platform chart states (platform/system/Chart.yaml): the machine upgrades to it"
+      echo "  $0 --release <directory> [images]  Release a copy of the platform to the running machine, as the version its"
+      echo "                      platform chart states (platform/system/Chart.yaml): the machine upgrades to it."
+      echo "                      [images] is a directory of image archives (*.tar) the version needs and that are not published"
       echo "  $0 --stop           Stop and clean up the running ModerServer QEMU machine"
       echo "  $0 --status         Check status of the ModerServer QEMU machine"
       echo "  $0 --kubeconfig     Print path to the generated kubeconfig file"
@@ -228,7 +238,7 @@ stop_vm() {
   log_pass "ModerServer QEMU machine stopped cleanly."
 }
 
-IMAGE_ISO="${OUTPUT_DIR}/moderserver-alpine-${ALPINE_VERSION}.iso"
+IMAGE_ISO="${INSTALLER_ISO:-${OUTPUT_DIR}/moderserver-alpine-${ALPINE_VERSION}.iso}"
 
 prepare_vm_storage() {
   log_info "Preparing virtual machine storage..."
@@ -330,7 +340,7 @@ prepare_git_mirror() {
   for tag in $(GIT_DIR="${local_git_dir}/moderserver.git" git for-each-ref --format='%(refname)' refs/tags); do
     GIT_DIR="${local_git_dir}/moderserver.git" git update-ref -d "${tag}"
   done
-  release_platform "${CORE_ROOT}"
+  release_platform "${PLATFORM_ROOT}"
   if [[ -n "${APPS_ROOT}" ]]; then
     git clone --bare "${APPS_ROOT}" "${local_git_dir}/apps.git" --quiet
     snapshot_working_tree apps "${APPS_ROOT}" "${APPS_REVISION}"
@@ -365,7 +375,7 @@ prepare_git_mirror() {
     docker logs moderserver-git-mirror >&2 || true
     exit 1
   fi
-  log_pass "Local GitOps mirror initialized (${GITOPS_MIRROR_URL}, version $(platform_version "${CORE_ROOT}"))."
+  log_pass "Local GitOps mirror initialized (${GITOPS_MIRROR_URL}, version $(platform_version "${PLATFORM_ROOT}"))."
 }
 
 # Common QEMU arguments (machine, CPU, firmware, system disk) in QEMU_ARGS
@@ -769,13 +779,14 @@ fi
 # What "kind load docker-image" does for kind: a pod on the node hands the
 # image to its container runtime
 load_image() {
-  require_tool docker
-  local kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system)
+  local kubectl=(kubectl --kubeconfig "${KUBECONFIG_OUT}" -n kube-system) loader
+  # The pod that imports the image runs an image the machine already has
+  loader=$("${kubectl[@]}" get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | sed -n '/^docker.io\/library\/alpine:/{p;q}')
   "${kubectl[@]}" delete pod load-image --ignore-not-found >/dev/null
-  "${kubectl[@]}" run load-image --image="alpine:${ALPINE_VERSION}" --restart=Never --overrides='{
+  "${kubectl[@]}" run load-image --image="${loader}" --restart=Never --overrides='{
     "spec": {
       "containers": [{
-        "name": "load-image", "image": "alpine:'"${ALPINE_VERSION}"'", "command": ["sleep", "3600"],
+        "name": "load-image", "image": "'"${loader}"'", "command": ["sleep", "3600"],
         "securityContext": {"privileged": true},
         "volumeMounts": [{"name": "host", "mountPath": "/host"}]
       }],
@@ -784,12 +795,21 @@ load_image() {
   }' >/dev/null
   "${kubectl[@]}" wait --for=condition=Ready pod/load-image --timeout=120s >/dev/null
   log_info "Copying $1 to the machine..."
-  docker save "$1" | "${kubectl[@]}" exec -i load-image -- \
-    chroot /host /usr/local/bin/k3s ctr images import -
+  if [[ -f "$1" ]]; then
+    cat "$1"
+  else
+    require_tool docker
+    docker save "$1"
+  fi | "${kubectl[@]}" exec -i load-image -- chroot /host /usr/local/bin/k3s ctr images import - >/dev/null
   "${kubectl[@]}" delete pod load-image >/dev/null
 }
 
 if [[ "${MODE}" == "release" ]]; then
+  if [[ -n "${RELEASE_IMAGES}" ]]; then
+    for image in "${RELEASE_IMAGES}"/*.tar; do
+      load_image "${image}"
+    done
+  fi
   release_platform "${RELEASE_TREE}"
   kubectl --kubeconfig "${KUBECONFIG_OUT}" annotate gitrepository -n flux-system moderserver \
     "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite >/dev/null

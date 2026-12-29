@@ -52,11 +52,6 @@ if [[ "${TEST_CLUSTER_STARTED}" == "true" ]]; then
   "${CORE_ROOT}/test/e2e/test-node.sh"
   "${CORE_ROOT}/test/e2e/test-gateway.sh"
   log_pass "Node, cluster state and platform survived a reboot."
-
-  log_info "=========================================================="
-  log_info "  Stage 7: Upgrade to a New Version and Return on Failure"
-  log_info "=========================================================="
-  "${CORE_ROOT}/test/e2e/test-upgrade.sh"
 fi
 
 log_pass "E2E infrastructure assertions executed successfully."

@@ -14,7 +14,8 @@
 # limitations under the License.
 
 # Upgrades of the platform components. A server follows the released versions:
-#   1. a new version is released: the server moves to it by itself;
+#   1. the working tree is released as a new version, with its images
+#      (IMAGES_DIR): the server moves to it by itself;
 #   2. a version with a component that cannot start is released: that component
 #      returns to its previous working release, and the others stay ready;
 #   3. the next version repairs it: the server moves on.
@@ -22,7 +23,8 @@
 # through all of them.
 #
 # The versions are copies of the working tree, released to the machine under
-# test with hack/run-qemu.sh --release. Needs a machine started by run-qemu.sh.
+# test with hack/run-qemu.sh --release. Needs a machine started by run-qemu.sh:
+# hack/test-upgrade-qemu.sh installs it from the previous released version.
 
 set -euo pipefail
 
@@ -33,6 +35,10 @@ RUN_QEMU="${CORE_ROOT}/hack/run-qemu.sh"
 BROKEN="dns"
 
 echo "--> [E2E] Verifying upgrades of the platform components..."
+
+# The test application runs an image the machine already has, whatever the
+# version it was installed from
+TEST_IMAGE=$(kubectl get nodes -o jsonpath='{.items[0].status.images[*].names[*]}' | tr ' ' '\n' | sed -n '/^docker.io\/library\/alpine:/{p;q}')
 
 WORK=$(mktemp -d)
 ROOT_CA="${WORK}/root-ca.pem"
@@ -71,9 +77,12 @@ application_survived() {
 }
 application_survived "its installation"
 
-# next_version <directory>: a copy of the working tree in <directory>, with the
-# patch number of the platform version raised by one; prints the new version
-VERSION=$(sed -n 's/^version: //p' "${CORE_ROOT}/platform/system/Chart.yaml")
+# next_version <directory>: a copy of the working tree in <directory>, as the
+# version after the newest of the one the server runs and the one of the
+# working tree (its patch number raised by one)
+INSTALLED=$(kubectl get gitrepository -n flux-system moderserver -o jsonpath='{.status.artifact.revision}')
+INSTALLED="${INSTALLED%%@*}"
+VERSION=$(printf '%s\n' "${INSTALLED#v}" "$(sed -n 's/^version: //p' "${CORE_ROOT}/platform/system/Chart.yaml")" | sort -V | tail -1)
 next_version() {
   local tree="$1"
   mkdir -p "${tree}"
@@ -101,13 +110,13 @@ component_image() {
   kubectl get deployment -n "${BROKEN}" "${BROKEN}" -o jsonpath='{.spec.template.spec.containers[0].image}'
 }
 
-# 1. A new version: every release of the platform is ready at it
+# 1. The working tree as a new version: every release of the platform is ready at it
 next_version "${WORK}/good"
-"${RUN_QEMU}" --release "${WORK}/good" >/dev/null
+"${RUN_QEMU}" --release "${WORK}/good" ${IMAGES_DIR:+"${IMAGES_DIR}"} >/dev/null
 wait_for_version "${VERSION}"
 "${RUN_QEMU}" --wait >/dev/null
-application_survived "the upgrade to ${VERSION}"
-echo "    [PASS] The server moved to the new version ${VERSION} by itself, every component is ready at it and the application kept running."
+application_survived "the upgrade from ${INSTALLED} to ${VERSION}"
+echo "    [PASS] The server moved from ${INSTALLED} to the working tree, released as ${VERSION}, by itself: every component is ready at it and the application kept running."
 
 # 2. A version whose DNS server cannot start: its image does not exist
 IMAGE_BEFORE=$(component_image)
